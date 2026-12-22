@@ -20,6 +20,7 @@
 // human clicks approve — presence "delegated-demo", trust "server-issued-demo"). The wallet
 // key-signing ceremony is the roadmap (#71/#14); it will call the SAME _authorize seam.
 
+import { createHmac } from "node:crypto";
 import { DelegatedGate, DelegatedGrant, minAgeOf, type CatalogEntry } from "./delegated.js";
 import { ageProofCovers, generateDelegate } from "./ceremony/mandate.js";
 import { serveGrants, type GrantsApp } from "./grants-serve.js";
@@ -32,7 +33,6 @@ import { importVerifyKey } from "./ap2/keys.js";
 import { KeyedMutex } from "./keyed-mutex.js";
 import type { Ap2Issuer } from "./ap2/issue.js";
 import type { AgentPurchaseDeps } from "./grants-purchase.js";
-import { createHmac } from "node:crypto";
 // grant-view.ts is a leaf (it imports only types from here), so this value import is no runtime cycle.
 import { GRANT_VIEW_KIND, type GrantViewData, type GrantViewProduct } from "./cards/grant-view.js";
 
@@ -185,7 +185,8 @@ export async function grantView(grant: Grant, options: { product?: GrantViewProd
     approveUrl: grant.approveUrl,
     presence: grant.presence,
     trustLevel: grant.trustLevel,
-    // Whether revoking recalls it: a permission the agent holds itself stays spendable (GLOSSARY.md, Revoke).
+    // Whether revoking recalls it: a permission the agent holds itself is not recalled, but a store that checks the grant
+    // (every `agents` opt-in store does) refuses it once revoked (GLOSSARY.md, Revoke).
     agentHeld: grant.agentKey !== undefined,
     // ALWAYS present, both fields always set (null when unproved): an agent must be able to read
     // "no age proof" as a fact, not infer it from a missing key (#172).
@@ -429,7 +430,6 @@ export class Grants {
     this.signingSecret = deps.signingKey ?? globalThis.crypto.randomUUID();
   }
 
-  /** What the agent-signed purchase routes need: the issuer, this store's origin and the priced catalog. */
   /** What a delegated order records of its grant (`CompletedOrder.grantRef`, and `grant.ref`): a keyed hash
    *  of the grant id. The id is a capability (it opens the grant's routes), so the record that is served by
    *  order id must not hold it; without this store's secret the value cannot be turned back into an id. */
@@ -437,6 +437,7 @@ export class Grants {
     return createHmac("sha256", this.signingSecret).update(`grant-ref:${grantId}`).digest("hex").slice(0, 24);
   }
 
+  /** What the agent-signed purchase routes need: the issuer, this store's origin and the priced catalog. */
   get purchaseConfig(): { walletOrigin: string; catalog: Record<string, CatalogEntry>; ap2?: Ap2Issuer; agentPurchases?: AgentPurchaseDeps } {
     return {
       walletOrigin: this.deps.walletOrigin,

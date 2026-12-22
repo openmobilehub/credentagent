@@ -413,7 +413,50 @@ process, for about 12 minutes after the quote (the one-time codes live in memory
 instance, or later, it answers `nonce-used`, and the store should check `orders.retrieve(orderId)` before letting the agent buy again (the order id is the cart id inside the quoted `checkoutJwt`). Quotes are capped per grant: at most 5 open at a time, and at most 50 held for about 12 minutes that did not buy anything (open, or used by a refused proof); past either, the quote route answers `too-many-quotes`. The
 order `orders.retrieve` returns says `authorization: "delegated"` and carries the lines bought, the discount if any, and `grantRef` (match it to `grant.ref` to find which grant paid; it is a keyed hash of the grant id, so it opens nothing and cannot be turned back into the id). **Choose one:** a store that
 keeps its own ledger as above must leave `agents` out — two ledgers on one grant would each accept the whole budget.
-The routes are off unless you opt in.
+The routes are off unless you opt in. Opting in needs your `catalog` too (the store prices every quote from it);
+`new CredentAgent` throws at construction if it is missing.
+
+**The agent's side**, four calls (the agent holds its own `AgentKey`; `grantId` and `store` come from the person's approval):
+
+```ts
+import { DelegatedIntent } from "@openmobilehub/credentagent-gate/agent";
+
+const post = (body: unknown) => ({ method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+const { intent } = await (await fetch(`${store}/credentagent/grants/${grantId}/delegation`)).json();
+const { quote } = await (await fetch(`${store}/credentagent/grants/${grantId}/purchases`, post({ sku: "coffee" }))).json();
+const proof = await DelegatedIntent.fromWalletPresentation(intent)
+  .spend({ agentKey, checkoutJwt: quote.checkoutJwt, instrument, audience: quote.audience, nonce: quote.nonce });
+const res = await (await fetch(`${store}/credentagent/grants/${grantId}/purchases/${quote.nonce}/proof`, post({ proof }))).json();
+// res.ok ? res.receipt : res.code — see the table below
+```
+
+**When a purchase is refused** (`{ ok: false, code, detail }`; every refusal on a proof spends its nonce, so the next try starts
+with a new quote):
+
+| `code` (HTTP) | Means | The agent should |
+| :-- | :-- | :-- |
+| `unknown-grant` (404) | no grant with this id | stop; the id is wrong |
+| `not-authorized` (409) | the person has not signed it, or the grant names no agent key, or the proof rests on another permission | wait for approval, or stop |
+| `revoked` (409) | the person revoked the grant | stop; ask the person for a new grant |
+| `invalid-request` (400) | unknown sku, `qty` not 1, or an unreadable proof | fix the request |
+| `not-allowed` (403) | the item is outside what the grant allows | pick another item |
+| `step-up` (403) | the item needs an age or credential proof the grant does not hold | ask the person to approve a grant with it |
+| `too-many-quotes` (429) | the grant's open or refused quotes are at their cap | wait a few minutes |
+| `nonce-expired` (409) | the quote ran out (about 2 minutes) | ask for a new quote |
+| `nonce-used` (409) | unknown, already used, or another grant's nonce | check `orders.retrieve(orderId)`, then a new quote |
+| `constraint` (422) | the purchase leaves the permission's limits (`violations` says which: budget, per-purchase cap, …) | buy less, or stop |
+| `price` (422) | the catalog prices the cart differently now | ask for a new quote |
+| `not-recorded` (500) | the store could not record the order; nothing was drawn | ask for a new quote |
+| anything else (422) | the signed chain is wrong (`signature`, `audience`, `nonce`, `expired`, …) | fix the agent's signing |
+
+**If the agent loses its context or its key.**
+- *Context lost, key kept:* nothing is stuck. The agent fetches `/delegation` again (it works while the grant is authorized) and asks for a new
+  quote; quotes it left open run out by themselves. After a proof was sent and the answer was lost, sending the same proof again returns the same receipt
+  (`replayed: true`) for about 12 minutes; later, check `orders.retrieve(orderId)` before buying again.
+- *Key lost:* nobody can spend that grant — the gate never holds the key, and `grant.spend()` refuses it with `agent-held-key`. Nothing is drawn;
+  revoke the grant and have the person approve a new one with a new key. The old signed permission stays valid until it expires, but it is unusable without the key.
+- *Key leaked:* revoke at once. A store with `agents` opted in then answers `revoked`; a store that only runs `verifyDelegatedPurchase` does not look at the
+  grant and keeps accepting the permission until it expires, so `budget` and `perSpend` are what bound the loss there.
 
 **`trust: "presence-only-demo"` is required, and it means what it says.** The credential at the root of
 the chain is checked against the certificate it carries itself; nothing anchors that certificate to a
@@ -601,7 +644,7 @@ A runnable version, with a spend tool and the MCP wiring, is [`examples/cards-gr
 
 **Which tools a card can call.** `cards.toolMeta()` asks the host to let only the model call a tool (`ui.visibility: ["model"]` for Claude, `openai/widgetAccessible: false` for ChatGPT); the host decides whether it obeys. A tool that sets no visibility of its own is different: MCP Apps hosts such as Claude let a card call it. So give every tool that spends `_meta: { ui: { visibility: ["model"] } }`, and leave `openai/widgetAccessible` unset or `false` for ChatGPT, or use `cards.toolMeta()` if its result is a card. `toolMeta({ callableFromCard: true })` opts a tool in for a card's own button, such as Revoke. The grant card's **Revoke** button calls the tool you name in `tools.revoke`, with `{ grantId }`: `cards.grant()` names it in the result's `_meta` under `REVOKE_TOOL_META` (`"credentagent/revokeTool"`). Without `tools.revoke` the card draws no Revoke button, because the page never guesses a tool name. If the call fails, the card says "This card couldn't complete that action".
 
-**What a grant card says about trust.** Its honesty line is one of the kit's fixed sentences, picked by `trustLevel` (`server-issued-demo`, `device-signed` or `presence-only-demo`) and worded as the merchant's claim, since the card can't check it. Two states don't show the level's sentence, because it may not be true of how the grant was approved: a grant waiting for approval, or declined, says it isn't approved and can't spend, and a revoked grant with nothing spent says only that it is revoked. What a card says revoking stops comes from the grant data's `agentHeld`, because revoking doesn't recall a permission the agent holds itself (a grant created with `agentKey`): with `false` a revoked card says "No further purchases will be made.", with `true` it says "If it was approved before being revoked, the agent keeps its signed copy: revoking doesn't recall it.", and left out it says neither for sure. The approval card follows the same rule. `grantView()` sets it from how the grant was created, signed or not yet (`grant.agentKey !== undefined`); a view you build by hand must set it the same way. Any other level, `issuer-verified` included, shows "Trust level not recognised by this card; treat it as unverified." The merchant's own `presence` text never appears. A pending grant's Approve and Decline buttons show only for an `https:` link (or `http:` on localhost, 127.0.0.1 or [::1]); for any other link the card says it isn't a safe web address, and `cards.grant()` tells the model not to pass it on.
+**What a grant card says about trust.** Its honesty line is one of the kit's fixed sentences, picked by `trustLevel` (`server-issued-demo`, `device-signed` or `presence-only-demo`) and worded as the merchant's claim, since the card can't check it. Two states don't show the level's sentence, because it may not be true of how the grant was approved: a grant waiting for approval, or declined, says it isn't approved and can't spend, and a revoked grant with nothing spent says only that it is revoked. What a card says revoking stops comes from the grant data's `agentHeld`, because revoking doesn't recall a permission the agent holds itself (a grant created with `agentKey`): with `false` a revoked card says "No further purchases will be made.", with `true` it says "If it was approved before being revoked, the agent keeps its signed copy: revoking doesn't recall it. A store that checks this grant still refuses it.", and left out it says neither for sure. The approval card follows the same rule. `grantView()` sets it from how the grant was created, signed or not yet (`grant.agentKey !== undefined`); a view you build by hand must set it the same way. Any other level, `issuer-verified` included, shows "Trust level not recognised by this card; treat it as unverified." The merchant's own `presence` text never appears. A pending grant's Approve and Decline buttons show only for an `https:` link (or `http:` on localhost, 127.0.0.1 or [::1]); for any other link the card says it isn't a safe web address, and `cards.grant()` tells the model not to pass it on.
 
 `/cards` runs on Node: `createCards()` reads the built page with `node:fs`, so don't bundle it for a browser.
 

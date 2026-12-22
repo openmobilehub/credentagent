@@ -44,9 +44,10 @@ export { Grants, grantLifecycle, grantView } from "./grants.js";
 export type { Grant, GrantStatus, GrantLifecycle, GrantUsage, GrantDoorCode, GrantAllow, CreateGrantOptions, GrantSigning, GrantMandateEvidence, SpendDoor, SpendItems } from "./grants.js";
 // `grant.ageScope` — the age-restricted products a grant's bounds NAME, so the page can say so
 // before the human authorizes (#172). Read straight from the catalog; disclosure, not enforcement.
-export type { PurchaseCode, PurchaseDoor, PurchaseQuote, PurchaseReceipt } from "./grants-purchase.js";
 export { ageScopeFor } from "./grants-age.js";
 export type { GrantAgeScope, AgeRestrictedItem } from "./grants-age.js";
+// The agent-signed purchase routes (`agents` opt-in): the wire shapes an agent receives.
+export type { PurchaseCode, PurchaseDoor, PurchaseQuote, PurchaseReceipt } from "./grants-purchase.js";
 
 // ── Device-signed grants (spec 012, #144) — the wallet SIGNS the Intent Mandate first ──
 // Opt a grant into wallet signing with `grants.create({ …, signing: "device" })`: its

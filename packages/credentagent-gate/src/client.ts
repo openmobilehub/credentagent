@@ -111,6 +111,10 @@ export class CredentAgent {
       // A misspelt opt-in would otherwise leave every agent call with a bare 404.
       throw new Error(`[credentagent] agents: { trust: "presence-only-demo" } is the only supported setting; got ${JSON.stringify(opts.agents)}.`);
     }
+    if (opts.agents !== undefined && (!opts.catalog || Object.keys(opts.catalog).length === 0)) {
+      // The routes price every quote from the catalog; without one each quote would answer "unknown sku" at the agent.
+      throw new Error("[credentagent] agents: the store prices every agent purchase from your catalog, so pass `catalog` too (new CredentAgent({ catalog, agents: { trust: \"presence-only-demo\" } })).");
+    }
     let origin = opts.walletOrigin?.trim();
     if (!origin) {
       // Zero-config: default to localhost so the getting-started example just runs.

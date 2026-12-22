@@ -350,7 +350,7 @@ export function registerPurchaseRoutes(app: GrantsApp, grants: Grants, deps: Age
       const total = verdict.checkout.totals.find((t) => t.type === "total")?.amount ?? q.amountMinor;
       // One number on every side (invariant 3): what completion re-derived from the catalog must be what the
       // verifier priced and the agent signed. They share chargedMinor, so a drift here is a bug, never a price.
-      if (Math.round(order.total * 100) !== total) return refuse("price", "the catalog prices this cart differently now");
+      if (Math.round(order.total * 100) !== total) return refuse("price", "the catalog prices this cart differently now; this nonce is spent, ask for a new quote");
       let drawn = false;
       let recorded = false;
       const records: CompletedOrderStore = {
@@ -381,7 +381,7 @@ export function registerPurchaseRoutes(app: GrantsApp, grants: Grants, deps: Age
         if (!done.completed) {
           const reason = (done as { reason?: string }).reason;
           // An age or custom gate the grant cannot answer needs a person, as on the draw path.
-          if (reason === "age" || reason === "gate") return refuse("step-up", "completing this order needs a live person (an age or credential check the grant cannot answer)");
+          if (reason === "age" || reason === "gate") return refuse("step-up", "completing this order needs a live person (an age or credential check the grant cannot answer); this nonce is spent, ask for a new quote when that is done");
           return refuse("not-recorded", `the order could not be completed (${reason ?? "refused"})`);
         }
       } catch {

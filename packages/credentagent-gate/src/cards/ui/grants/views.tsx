@@ -147,13 +147,13 @@ export const approvalCard = defineGrantView({
 // itself stays spendable after a revoke (GLOSSARY.md, Revoke). Only an exact boolean counts.
 function untilRevoked(grant: GrantViewData): string {
   if (grant.agentHeld === false) return " — or you revoke it.";
-  if (grant.agentHeld === true) return ". Once you sign, revoking won't recall it from the agent.";
+  if (grant.agentHeld === true) return ". Once you sign, revoking won't recall it from the agent. A store that checks this grant still refuses it once revoked.";
   return ".";
 }
 
 function revokedSub(grant: GrantViewData): string {
   if (grant.agentHeld === false) return "No further purchases will be made.";
-  if (grant.agentHeld === true) return "If it was approved before being revoked, the agent keeps its signed copy: revoking doesn't recall it.";
+  if (grant.agentHeld === true) return "If it was approved before being revoked, the agent keeps its signed copy: revoking doesn't recall it. A store that checks this grant still refuses it.";
   return "Spending is refused from now on, unless the agent holds its own signed copy of this permission: revoking doesn't recall that.";
 }
 

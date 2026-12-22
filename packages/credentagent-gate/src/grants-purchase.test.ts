@@ -637,8 +637,31 @@ describe("what is recorded, and what survives a late failure", () => {
   });
 });
 
+describe("GET /delegation hands the permission out only for a grant an agent can spend", () => {
+  it("BYPASS: a revoked grant, a pending grant, a grant with no agent key and an unknown id get no permission", async () => {
+    const revoked = await setup();
+    await (await revoked.credentagent.grants.retrieve(revoked.grantId))!.revoke();
+    const pending = await setup({ sign: false });
+    const c = await setup();
+    const plain = await c.credentagent.grants.create({ merchant: "utopia", budget: 100, perSpend: 30, allow: { categories: ["Beverages"] } });
+    const ask = (ctx: Ctx, id: string) => request(ctx.app).get(`${base(ctx, id)}/delegation`).set("Host", HOST);
+    for (const res of [await ask(revoked, revoked.grantId), await ask(pending, pending.grantId), await ask(c, plain.id)]) {
+      expect(res.body).toMatchObject({ ok: false, code: "not-authorized" });
+      expect(res.body.intent).toBeUndefined();
+    }
+    expect((await ask(c, "grant_doesnotexist")).body).toMatchObject({ ok: false, code: "unknown-grant" });
+    expect((await ask(c, c.grantId)).body.ok).toBe(true); // the one that may
+  });
+});
+
 describe("opting in wrongly fails fast", () => {
   it.each([[true], ["presence-only-demo"], [{ trust: "real" }], [{}]])("rejects agents: %j at construction", (agents) => {
-    expect(() => new CredentAgent({ walletOrigin: ORIGIN, agents: agents as never })).toThrow(/agents/);
+    expect(() => new CredentAgent({ walletOrigin: ORIGIN, catalog: CATALOG, agents: agents as never })).toThrow(/agents/);
+  });
+
+  it("rejects agents without a catalog, at construction, saying what to pass", () => {
+    const agents = { trust: "presence-only-demo" as const };
+    expect(() => new CredentAgent({ walletOrigin: ORIGIN, agents })).toThrow(/pass `catalog`/);
+    expect(() => new CredentAgent({ walletOrigin: ORIGIN, catalog: {}, agents })).toThrow(/pass `catalog`/);
   });
 });
