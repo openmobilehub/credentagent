@@ -3,7 +3,7 @@
 // grant the human had approved for a whole category. Found on a device: the wallet's consent
 // screen showed "Checkout line items: (none)".
 import { describe, expect, it } from "vitest";
-import { openMandatesForGrant } from "./mandates.js";
+import { delegateEntries, openMandatesForGrant } from "./mandates.js";
 import { generateDelegate } from "../mandate.js";
 import type { IntentBoundsInput } from "./bounds.js";
 
@@ -27,6 +27,16 @@ const build = (allowedSkus: string[], over: Partial<IntentBoundsInput> = {}) =>
   openMandatesForGrant({ bounds: bounds(over), origin: "https://shop.example", delegate: DELEGATE, exp: EXP, allowedSkus });
 
 describe("what a grant's mandates say may be bought", () => {
+  it("selects the delegation format independently for each mandate's key binding", () => {
+    const { entries } = delegateEntries({
+      mandates: [{ cnf: { jwk: DELEGATE } }, {}],
+      credentialId: "dpc",
+      secret: "s".repeat(32),
+      grantId: "grant_abc",
+    });
+    expect(entries.map((entry) => entry.format)).toEqual(["dSD-JWT+KB", "dSD-JWT"]);
+  });
+
   it("carries the RESOLVED products, not the bounds' own (possibly empty) sku list", () => {
     // The grant is bounded by category and names no skus; the catalog scan resolved two.
     const [checkout] = build(["coffee", "espresso-machine"], { allow: { categories: ["Beverages"] } });
