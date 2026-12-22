@@ -35,9 +35,9 @@ npm actually serves with `npm view @openmobilehub/credentagent-gate version`.
   one-time code, and finishes the order through the shared completion path (`order.settled`, webhooks,
   `orders.retrieve`). A retry of the same proof gets the same receipt back (`replayed: true`), from the same process and for
   about 12 minutes. The saved order says `authorization: "delegated"`, lists the lines and any discount, and carries
-  `grantRef` (match it to `grant.ref`; a keyed hash, so it never exposes the grant id). `agents` without a `catalog` now throws at construction instead of answering every quote with "unknown sku". The README gains the agent's four calls, a table of refusal codes and what to do, and what happens if the agent loses its context or key; the grant card now says a store that checks the grant still refuses a revoked one. Each grant may hold 5 open
+  `grantRef` (match it to `grant.ref`; a keyed hash, so it never exposes the grant id). Each grant may hold 5 open
   quotes and 50 that bought nothing for about 12 minutes; past either, the quote route answers `too-many-quotes`
-  (HTTP 429). Without `agents`, nothing changes. The signatures are real; nothing proves who issued the credential (#14) (#263).
+  (HTTP 429). Without `agents`, nothing changes. `agents` needs `catalog` too: the constructor throws without it. A grant card says a store that checks the grant still refuses it once revoked. The signatures are real; nothing proves who issued the credential (#14) (#263).
 - The grant signing page now accepts the SD-JWT Payment card from Multipaz's issuer
   (`payment_sca_sd_jwt` at `issuer.multipaz.org`), as well as the test card `tools/demo-pki/mint/`
   mints. The request asks the wallet for either `credential_id` (the official card) or

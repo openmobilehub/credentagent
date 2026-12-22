@@ -638,14 +638,16 @@ describe("what is recorded, and what survives a late failure", () => {
 });
 
 describe("GET /delegation hands the permission out only for a grant an agent can spend", () => {
-  it("BYPASS: a revoked grant, a pending grant, a grant with no agent key and an unknown id get no permission", async () => {
+  it("BYPASS: a revoked grant (answered `revoked`), a pending grant, a grant with no agent key and an unknown id get no permission", async () => {
     const revoked = await setup();
     await (await revoked.credentagent.grants.retrieve(revoked.grantId))!.revoke();
     const pending = await setup({ sign: false });
     const c = await setup();
     const plain = await c.credentagent.grants.create({ merchant: "utopia", budget: 100, perSpend: 30, allow: { categories: ["Beverages"] } });
     const ask = (ctx: Ctx, id: string) => request(ctx.app).get(`${base(ctx, id)}/delegation`).set("Host", HOST);
-    for (const res of [await ask(revoked, revoked.grantId), await ask(pending, pending.grantId), await ask(c, plain.id)]) {
+    expect((await ask(revoked, revoked.grantId)).body).toMatchObject({ ok: false, code: "revoked" }); // the agent must not wait for an approval that will not come
+    expect((await ask(revoked, revoked.grantId)).body.intent).toBeUndefined();
+    for (const res of [await ask(pending, pending.grantId), await ask(c, plain.id)]) {
       expect(res.body).toMatchObject({ ok: false, code: "not-authorized" });
       expect(res.body.intent).toBeUndefined();
     }

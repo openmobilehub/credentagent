@@ -410,24 +410,29 @@ way a person's checkout finishes: through `completeOrder`, so age and custom `ga
 `order.settled`, webhooks and `orders.retrieve(receipt.orderId)` work. A retry of the same proof after a dropped
 connection gets the same receipt back (`replayed: true`), never a second purchase — from the same server
 process, for about 12 minutes after the quote (the one-time codes live in memory); after a restart, on another
-instance, or later, it answers `nonce-used`, and the store should check `orders.retrieve(orderId)` before letting the agent buy again (the order id is the cart id inside the quoted `checkoutJwt`). Quotes are capped per grant: at most 5 open at a time, and at most 50 held for about 12 minutes that did not buy anything (open, or used by a refused proof); past either, the quote route answers `too-many-quotes`. The
+instance, or once the store has swept it, it answers `nonce-used`, and the store should check `orders.retrieve(orderId)` before letting the agent buy again (the order id is the cart id inside the quoted `checkoutJwt`). Quotes are capped per grant: at most 5 open at a time, and at most 50 held for about 12 minutes that did not buy anything (open, or used by a refused proof); past either, the quote route answers `too-many-quotes`. The
 order `orders.retrieve` returns says `authorization: "delegated"` and carries the lines bought, the discount if any, and `grantRef` (match it to `grant.ref` to find which grant paid; it is a keyed hash of the grant id, so it opens nothing and cannot be turned back into the id). **Choose one:** a store that
 keeps its own ledger as above must leave `agents` out — two ledgers on one grant would each accept the whole budget.
 The routes are off unless you opt in. Opting in needs your `catalog` too (the store prices every quote from it);
 `new CredentAgent` throws at construction if it is missing.
 
-**The agent's side**, four calls (the agent holds its own `AgentKey`; `grantId` and `store` come from the person's approval):
+**The agent's side**, four calls. The agent holds its own `AgentKey`; `grantId` and `store` (the store's origin) come from the person's
+approval; `instrument` is the payment instrument it pays with (`{ id, type }`). The store's app needs `express.json()` before `grants.serve(app)`, or every body reads as empty:
 
 ```ts
 import { DelegatedIntent } from "@openmobilehub/credentagent-gate/agent";
 
 const post = (body: unknown) => ({ method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
-const { intent } = await (await fetch(`${store}/credentagent/grants/${grantId}/delegation`)).json();
-const { quote } = await (await fetch(`${store}/credentagent/grants/${grantId}/purchases`, post({ sku: "coffee" }))).json();
+const call = async (url: string, init?: object) => {
+  const r = await (await fetch(`${store}/credentagent/grants/${grantId}/${url}`, init)).json();
+  if (!r.ok) throw new Error(`${r.code}: ${r.detail}`); // see the table below
+  return r;
+};
+const { intent } = await call("delegation");
+const { quote } = await call("purchases", post({ sku: "coffee" }));
 const proof = await DelegatedIntent.fromWalletPresentation(intent)
   .spend({ agentKey, checkoutJwt: quote.checkoutJwt, instrument, audience: quote.audience, nonce: quote.nonce });
-const res = await (await fetch(`${store}/credentagent/grants/${grantId}/purchases/${quote.nonce}/proof`, post({ proof }))).json();
-// res.ok ? res.receipt : res.code — see the table below
+const { receipt } = await call(`purchases/${quote.nonce}/proof`, post({ proof }));
 ```
 
 **When a purchase is refused** (`{ ok: false, code, detail }`; every refusal on a proof spends its nonce, so the next try starts
@@ -436,23 +441,25 @@ with a new quote):
 | `code` (HTTP) | Means | The agent should |
 | :-- | :-- | :-- |
 | `unknown-grant` (404) | no grant with this id | stop; the id is wrong |
-| `not-authorized` (409) | the person has not signed it, or the grant names no agent key, or the proof rests on another permission | wait for approval, or stop |
+| `not-authorized` (409) | the person has not signed it yet, or the grant names no agent key, or the proof rests on another permission | wait for approval, or stop |
 | `revoked` (409) | the person revoked the grant | stop; ask the person for a new grant |
-| `invalid-request` (400) | unknown sku, `qty` not 1, or an unreadable proof | fix the request |
+| `invalid-request` (400) | unknown sku or `qty` not 1 (fix the request); an unreadable proof also spends its nonce (ask for a new quote) | fix the request |
 | `not-allowed` (403) | the item is outside what the grant allows | pick another item |
-| `step-up` (403) | the item needs an age or credential proof the grant does not hold | ask the person to approve a grant with it |
+| `step-up` (403) | the item needs an age proof the grant does not hold, or a credential check no grant can answer | age: ask the person to approve a grant with an age proof; any other credential: the person must buy it themselves, at a live checkout |
 | `too-many-quotes` (429) | the grant's open or refused quotes are at their cap | wait a few minutes |
 | `nonce-expired` (409) | the quote ran out (about 2 minutes) | ask for a new quote |
-| `nonce-used` (409) | unknown, already used, or another grant's nonce | check `orders.retrieve(orderId)`, then a new quote |
+| `nonce-used` (409) | unknown, already used, or another grant's nonce | check whether the order exists (`GET /credentagent/orders/:id/status` on a store that runs `orders.serve(app)`, with the order id in your `checkoutJwt`), then ask for a new quote |
 | `constraint` (422) | the purchase leaves the permission's limits (`violations` says which: budget, per-purchase cap, …) | buy less, or stop |
 | `price` (422) | the catalog prices the cart differently now | ask for a new quote |
 | `not-recorded` (500) | the store could not record the order; nothing was drawn | ask for a new quote |
 | anything else (422) | the signed chain is wrong (`signature`, `audience`, `nonce`, `expired`, …) | fix the agent's signing |
 
 **If the agent loses its context or its key.**
-- *Context lost, key kept:* nothing is stuck. The agent fetches `/delegation` again (it works while the grant is authorized) and asks for a new
-  quote; quotes it left open run out by themselves. After a proof was sent and the answer was lost, sending the same proof again returns the same receipt
-  (`replayed: true`) for about 12 minutes; later, check `orders.retrieve(orderId)` before buying again.
+- *Context lost, key kept:* an agent that had not yet sent a proof is not stuck. It fetches `/delegation` again (a revoked grant answers `revoked`, a pending one
+  `not-authorized`) and asks for a new quote; quotes it left open run out by themselves. An agent that sent a proof and lost the answer needs what it sent:
+  **write the quote and the proof to disk before posting**. Posting the same proof again returns the same receipt (`replayed: true`) for at least
+  12 minutes after the quote, from the same server process; a proof signed again is a different proof and gets `nonce-used`. Without the saved proof, read
+  `GET /credentagent/orders/:id/status` (the order id is the cart id inside the quoted `checkoutJwt`) or ask the store, which can match `grantRef` to `grant.ref`.
 - *Key lost:* nobody can spend that grant — the gate never holds the key, and `grant.spend()` refuses it with `agent-held-key`. Nothing is drawn;
   revoke the grant and have the person approve a new one with a new key. The old signed permission stays valid until it expires, but it is unusable without the key.
 - *Key leaked:* revoke at once. A store with `agents` opted in then answers `revoked`; a store that only runs `verifyDelegatedPurchase` does not look at the

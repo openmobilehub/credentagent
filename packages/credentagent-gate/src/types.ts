@@ -422,7 +422,8 @@ export interface CredentAgentOptions {
    * (`/credentagent/grants/:id/delegation`, `/purchases`, `/purchases/:nonce/proof`). A verified purchase
    * finishes through the same path as a person's checkout — `order.settled`, webhooks and
    * `orders.retrieve()` — and draws on the grant's budget, which this gate then keeps. Omit ⇒ none of
-   * those routes exist, and a store that keeps its own ledger is unchanged.
+   * those routes exist, and a store that keeps its own ledger is unchanged. Needs `catalog` too: the
+   * constructor throws without it, because every quote is priced from it.
    *
    * `trust` names what you are getting: `"presence-only-demo"` — the signatures are real, but nothing
    * proves who issued the credential (#14), so never use it as a real safety control.

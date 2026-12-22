@@ -24,7 +24,7 @@ const DEVICE_SIGNED =
 // nothing spent.
 const NOT_APPROVED = `🔒 ${NOT_APPROVED_TRUST.replace("can't", "can&#x27;t")}`;
 const REVOKED = `🔒 ${REVOKED_TRUST}`;
-const NOT_RECALLED = "If it was approved before being revoked, the agent keeps its signed copy: revoking doesn&#x27;t recall it.";
+const NOT_RECALLED = "If it was approved before being revoked, the agent keeps its signed copy: revoking doesn&#x27;t recall it. A store that checks this grant still refuses it.";
 
 const base: GrantViewData = {
   kind: "credentagent.grant",

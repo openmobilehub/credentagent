@@ -203,6 +203,7 @@ export function registerPurchaseRoutes(app: GrantsApp, grants: Grants, deps: Age
   get("/credentagent/grants/:id/delegation", async (req: Req, res: Res) => {
     const g = await grants.retrieve(req.params.id);
     if (!g) return send(res, refuse("unknown-grant", "no grant with this id"));
+    if (g.agentKey && g.status === "revoked") return send(res, notSelling(g.status)); // `revoked`, as the purchase routes say it
     if (!g.agentKey || g.status !== "authorized" || !g.mandate?.intent) {
       return send(res, refuse("not-authorized", "this grant has no signed permission an agent can spend"));
     }
