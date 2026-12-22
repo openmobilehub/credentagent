@@ -15,6 +15,7 @@ import { walletChain } from "./ap2/chain/serialize.js";
 import { digestToken } from "./ap2/sdjwt.js";
 import { VCT } from "./ap2/types.js";
 import { defineCredential, dcql, gate } from "./credentials.js";
+import { Grants } from "./grants.js";
 import { MemoryOrderStore, type CompletedOrder } from "./orders.js";
 import type { Credential } from "./types.js";
 import { MAX_RETAINED_QUOTES_PER_GRANT, makeRoom } from "./grants-purchase.js";
@@ -616,6 +617,13 @@ describe("what is recorded, and what survives a late failure", () => {
       expect(shown).not.toContain(permissionId);
     }
     expect(status.body.order.grantRef).toBe((await c.credentagent.grants.retrieve(c.grantId))!.ref); // still enough to tell which grant paid
+  });
+
+  it("BYPASS: grantRef depends on the gate's secret, so a grant id alone cannot recompute it", () => {
+    const mk = (signingKey: string) => new Grants({ walletOrigin: ORIGIN, signingKey } as never);
+    const id = "grant_0123456789abcdef";
+    expect(mk("secret-a")._refOf(id)).toBe(mk("secret-a")._refOf(id)); // stable for one store
+    expect(mk("secret-a")._refOf(id)).not.toBe(mk("secret-b")._refOf(id)); // keyed: another secret gives another value
   });
 
   it("keeps the draw and answers with the receipt when only the cleanup after recording fails", async () => {
