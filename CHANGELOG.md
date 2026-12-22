@@ -38,6 +38,20 @@ npm actually serves with `npm view @openmobilehub/credentagent-gate version`.
   `grantRef` (match it to `grant.ref`; a keyed hash, so it never exposes the grant id). Each grant may hold 5 open
   quotes and 50 that bought nothing for about 12 minutes; past either, the quote route answers `too-many-quotes`
   (HTTP 429). Without `agents`, nothing changes. The signatures are real; nothing proves who issued the credential (#14) (#263).
+- The grant signing page now accepts the SD-JWT Payment card from Multipaz's issuer
+  (`payment_sca_sd_jwt` at `issuer.multipaz.org`), as well as the test card `tools/demo-pki/mint/`
+  mints. The request asks the wallet for either `credential_id` (the official card) or
+  `payment_instrument_id` (the test card), as DCQL `claim_sets`, and `/verify` requires one of them
+  to be disclosed, non-empty and signed by the key in the card's own certificate. The gate does not
+  check who issued the card: a card anyone mints with these claim names passes too, so a grant it
+  verifies itself stays `device-signed`, not `issuer-verified`. Before, the request asked only for
+  `payment_instrument_id`, which the official card does not carry, so the phone showed "Your info
+  wasn't found". Checked once on a phone, for the official card only, with a development wallet
+  build against a local server; the test card is covered by tests but has not been tried on a phone
+  with the new request. Signing a grant still needs a wallet that supports AP2's `delegate`
+  request; no released wallet does yet. The issuer lists two cards both named "Payment card": a
+  grant needs the SD-JWT one, not the mdoc one. `SimulateOptions` gains `cardShape: "multipaz-dpc"` for
+  tests; the simulator signs that card itself (#465, part of #464).
 - Each order's requirements are now saved with its proofs, in the order's verification record
   (`record.requirements`), so a server that never ran `requirements()` can read what the order
   needs. `requirements()` seals them into every mounted approve link (a new `requirements=` query
@@ -61,8 +75,30 @@ npm actually serves with `npm view @openmobilehub/credentagent-gate version`.
 - `REVOKE_TOOL_META` (`"credentagent/revokeTool"`) from `@openmobilehub/credentagent-gate/cards`: the
   `_meta` key under which a grant tool result names the server's Revoke tool. The card kit's page
   draws a Revoke button only when the result names one, so a server that builds the result by hand
-  imports this rather than typing the string. The page ships in the package, but nothing serves it
-  yet (#434).
+  imports this rather than typing the string (#434).
+- `createCards()` from `@openmobilehub/credentagent-gate/cards`: any MCP server can now show the card
+  kit's grant cards in Claude and ChatGPT. `cards.register(server)` serves the card page,
+  `cards.toolMeta()` links a tool to it, and `cards.grant(view)` returns a grant as a card. A tool
+  linked with `cards.toolMeta()` asks the host to let only the model call it; `toolMeta({ callableFromCard: true })`
+  lets a card's button call one, such as the Revoke tool you name in
+  `createCards({ tools: { revoke } })`. A tool with no visibility of its own can be called by a card
+  in Claude, so give every tool that spends `_meta: { ui: { visibility: ["model"] } }` and leave
+  `openai/widgetAccessible` unset or `false`. The storefront's own tools don't follow this yet,
+  `spend-from-grant` included: they move onto `cards.toolMeta()` in a later step (#293). The `/cards`
+  entry point now runs on Node: it reads the built page with `node:fs` (#435). 0.6.0 exported only
+  types and one constant from it, so code that imported it into a browser bundle must stop.
+- `grantView(grant, { product? })` from `@openmobilehub/credentagent-gate`: a live grant as the plain
+  data a card renders. A server on the gate's grants writes
+  `cards.grant(await grantView(await credentagent.grants.retrieve(id)))`, with no projection of its
+  own. It moved out of the storefront, which now calls it and adds only its catalog lookup (#435).
+  `product` is kept only for a grant that allows exactly that one SKU and no categories; for any other
+  grant the card lists everything the person approves.
+- A pending grant's card now says whose page Approve opens: "Opens the merchant's approval page at
+  {host} ↗", where it said "Opens the CredentAgent approval page ↗". With `cards.grant()` any server
+  supplies that link, so the card shows its host instead of naming the gate (#435).
+- `GrantViewData.agentHeld` from `@openmobilehub/credentagent-gate/cards`: `true` for a grant created
+  with `agentKey`, signed or not yet, so a card never says revoking stops what it can't. Set it with
+  `agentHeld: grant.agentKey !== undefined`; `createStorefront()` does (#435).
 
 ### Changed
 
@@ -79,8 +115,55 @@ npm actually serves with `npm view @openmobilehub/credentagent-gate version`.
   built from the gate's `walletOrigin`, so a wallet origin on plain `http:` anywhere else (a LAN
   address, a `.local` name, a `*.localhost` subdomain) no longer gets the buttons: serve it over
   `https:` or use `localhost` (#434).
+- A spending-grant card's honesty line, in the storefront widget too, is now one of the card kit's
+  fixed sentences, chosen by the grant's `trustLevel` and worded as the merchant's claim. A
+  click-approved grant now reads "As the merchant reports it: a demo, approved with a click on a page —
+  nothing was signed on a phone. No real money moves." with no `delegated-demo · limits enforced
+  server-side · ` in front of it (0.6.0 said "delegated-demo · limits enforced server-side · consent is
+  dev-sealed, not wallet-signed", which was false for a grant signed on a phone; the sentence had
+  already changed on `main` in #458). A grant waiting for approval, or declined, reads "As the merchant reports it: not approved, so
+  this grant can't spend anything.", and a revoked one with nothing spent "As the merchant reports it:
+  revoked." A level the card doesn't know shows "Trust level not recognised by this card; treat it as
+  unverified." (#435).
+- A spending-grant card says what revoking stops only as far as the new `agentHeld` field tells it,
+  since revoking doesn't recall a permission the agent holds itself. With `false`, the closed card
+  keeps "No further purchases will be made." and the approval card keeps "or you revoke it". With
+  `true`, the closed card says "If it was approved before being revoked, the agent keeps its signed
+  copy: revoking doesn't recall it." and the approval card "Once you sign, revoking won't recall it
+  from the agent." Without it, neither card says what revoking stops for sure. The storefront fills it
+  in (#435).
+- `verifyDelegatedPurchase` accepts the agent's last hop typed `kb-sd-jwt` as well as `kb+sd-jwt`
+  (before, only `kb+sd-jwt`), as AP2's own verifier does; `cnf` still decides whether a hop ends the
+  chain. This reaches only agents built without this package: the gate's own agent signs
+  `kb+sd-jwt`. The signing page does not accept `kb-sd-jwt`, because it sees only the wallet's hop
+  (#473).
 
 ### Fixed
+
+- Signing a spending grant with the updated Multipaz Wallet (a development build, not released yet)
+  no longer ends in "presentation carries no key-binding JWT" (#473). That wallet sends its
+  signature in the middle of the answer, followed by the mandate disclosures (the Delegated SD-JWT
+  layout of the Delegate SD-JWT draft, §5.1.1), where the signing page looked for it at the end.
+  The page reads both layouts. It now accepts the new layout and the new type spelling below, and
+  refuses one more kind of malformed signature. Checked against a real answer captured on a phone
+  from a development build of that wallet, which is replayed as a test.
+  - The page already refused a key binding with the wrong number of parts. It now also refuses,
+    in either layout, one whose signature has a character outside base64url, such as `=`, `+` or
+    `/`. 0.6.0 authorized such a grant. If the agent held its key, the agent could not spend it.
+    If the gate held the key, the gate spent it as usual; that grant is now refused at signing.
+  - The wallet types its signature `kb-sd-jwt+kb`, a spelling the draft uses in §6 (§5.1.4 writes
+    `kb+sd-jwt+kb`). The signing page and the merchant's chain verifier (`verifyDelegatedPurchase`)
+    now accept either. The gate does not choose the wallet's type; the wallet does.
+  - **Update the gate and merchants together.** A merchant still on 0.6.0 accepts only
+    `kb+sd-jwt+kb`, so it refuses a spending grant this wallet signed, with `code: "typ"`, when the
+    agent spends it, after the user has left.
+  - If you call `verifyIntentPresentation` with your own `IntentVerifyBackend`, wrap
+    `inGateBackend`; it reads both layouts and both type spellings.
+  - `verifyIntentPresentation` now returns `intent.presentation` re-serialized for the new layout,
+    in the earlier shape (`<credential>~<disclosures>~<key binding>`), so the code that spends it
+    is unchanged.
+  - New test-only options on the simulated wallet, `devSimulateWalletSignature`:
+    `delegatedLayout`, `overrideKbDisclosure` and `breakKbEncoding`.
 
 - Creating a spending grant from claude.ai no longer hangs with a product grid where the grant card
   should be. Three causes, fixed together:
