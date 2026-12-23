@@ -24,7 +24,7 @@ const DEVICE_SIGNED =
 // nothing spent.
 const NOT_APPROVED = `🔒 ${NOT_APPROVED_TRUST.replace("can't", "can&#x27;t")}`;
 const REVOKED = `🔒 ${REVOKED_TRUST}`;
-const NOT_RECALLED = "If it was approved before being revoked, the agent keeps its signed copy: revoking doesn&#x27;t recall it.";
+const NOT_RECALLED = "If it was approved before being revoked, the agent keeps its signed copy: revoking doesn&#x27;t recall it. A store that checks this grant still refuses it.";
 
 const base: GrantViewData = {
   kind: "credentagent.grant",
@@ -289,7 +289,7 @@ describe("what revoking stops, said only as far as agentHeld tells (GLOSSARY.md,
     expect(html).not.toContain("No further purchases");
     expect(html).not.toContain("can&#x27;t spend");
     const approval = render(<GrantCard grant={pendingAs(true)} />);
-    expect(approval).toContain("Once you sign, revoking won&#x27;t recall it from the agent.");
+    expect(approval).toContain("Once you sign, revoking won&#x27;t recall it from the agent. A store that checks this grant still refuses it once revoked.");
     expect(approval).not.toContain("or you revoke it");
   });
 

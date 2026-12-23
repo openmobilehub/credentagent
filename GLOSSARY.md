@@ -271,8 +271,9 @@ spend over the limits is refused, not stepped up.
 
 **Revoke**:
 The user withdrawing a spending grant. Any later spend through the gate is refused. A
-grant whose signed permission the agent holds (an agent-held key) is not recalled: it stays
-spendable within its limits until its validity window ends.
+grant whose signed permission the agent holds (an agent-held key) is not recalled: the agent keeps its
+signed copy, which a store that checks only the copy (`verifyDelegatedPurchase`) accepts within its limits until its
+validity window ends. A store that opts in to `agents` checks the grant on every purchase and refuses a revoked one.
 _Avoid_: kill-switch, cancel
 
 ## Relationships
