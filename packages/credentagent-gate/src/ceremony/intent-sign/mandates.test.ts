@@ -29,13 +29,25 @@ const build = (allowedSkus: string[], over: Partial<IntentBoundsInput> = {}) =>
 describe("what a grant's mandates say may be bought", () => {
   it("selects the delegation format independently for each mandate's key binding", () => {
     const { entries } = delegateEntries({
-      mandates: [{ cnf: { jwk: DELEGATE } }, {}],
+      mandates: [{ cnf: { jwk: DELEGATE } }, {}, { cnf: undefined }],
       credentialId: "dpc",
       secret: "s".repeat(32),
       grantId: "grant_abc",
     });
-    expect(entries.map((entry) => entry.format)).toEqual(["dSD-JWT+KB", "dSD-JWT"]);
+    expect(entries.map((entry) => entry.format)).toEqual(["dSD-JWT+KB", "dSD-JWT", "dSD-JWT"]);
   });
+
+  it.each([null, {}, { jwk: {} }, { jwk: { ...DELEGATE, x: "" } }])(
+    "refuses a serialized cnf without a delegate key (%j)",
+    (cnf) => {
+      expect(() => delegateEntries({
+        mandates: [{ cnf }],
+        credentialId: "dpc",
+        secret: "s".repeat(32),
+        grantId: "grant_abc",
+      })).toThrow(/cnf.jwk/);
+    },
+  );
 
   it("carries the RESOLVED products, not the bounds' own (possibly empty) sku list", () => {
     // The grant is bounded by category and names no skus; the catalog scan resolved two.

@@ -204,6 +204,17 @@ export function disclosureDigest(disclosure: string, alg: DelegateHashAlg): stri
   return createHash(HASH_ALGS[alg]).update(disclosure, "ascii").digest("base64url");
 }
 
+function delegationFormat({ cnf }: MandateContent): string {
+  // JSON omits undefined. Multipaz requires +KB for every cnf that reaches the wallet.
+  if (cnf === undefined) return "dSD-JWT";
+  const key = (cnf as { jwk?: Partial<DelegateJwk> } | null)?.jwk;
+  if (key?.kty !== "EC" || key.crv !== "P-256" ||
+      typeof key.x !== "string" || !key.x || typeof key.y !== "string" || !key.y) {
+    throw new Error("A mandate with cnf requires a P-256 delegate key in cnf.jwk");
+  }
+  return "dSD-JWT+KB";
+}
+
 /** The `delegate` request entries for a set of mandates, and the digests they must come back as. */
 export interface DelegateEntries {
   /** One `transaction_data` object per mandate, ready to base64url-encode. */
@@ -243,8 +254,7 @@ export function delegateEntries(args: {
     digests: disclosures.map((d) => disclosureDigest(d, alg)),
     entries: disclosures.map((disclosure, i) => ({
       type: "delegate",
-      // Multipaz requires the key-bound format exactly when this mandate names a delegate key.
-      format: Object.hasOwn(args.mandates[i], "cnf") ? "dSD-JWT+KB" : "dSD-JWT",
+      format: delegationFormat(args.mandates[i]),
       credential_ids: [args.credentialId],
       transaction_data_hashes_alg: [alg],
       delegate_payload_disclosure: disclosure,
