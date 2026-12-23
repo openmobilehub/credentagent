@@ -253,7 +253,7 @@ describe("CT6 — the four deterministic gates run on a real passkey ceremony", 
   // discount (like the storefront's priceCart, at a fixed 10%), whatever percent the policy names.
   // The passkey rail must check what that catalog priced, not the policy's percent: holding a 10%
   // catalog order to a `membership.discount(15)` policy refused every member payment.
-  it("a member payment on a plain mount(app, seams) host completes at the catalog's discount, whatever the policy's percent", async () => {
+  it("a member payment on a plain mount(app, seams) host is checked at the default 10%, not the policy's percent", async () => {
     const ca = new CredentAgent({ walletOrigin: ORIGIN });
     const records = new Map<string, CompletedRecord>();
     const stored = catalog.createOrder([{ productId: "aurora-headphones", quantity: 1 }], "ORD-M", { loyaltyApplied: true });
@@ -276,6 +276,38 @@ describe("CT6 — the four deterministic gates run on a real passkey ceremony", 
     expect(res.body.gates.find((g: { gate: string }) => g.gate === "Amount integrity")?.pass).toBe(true);
     expect(res.body.completed).toBe(true);
     expect(records.get("ORD-M")?.amount).toBe(179.1); // $199 − the catalog's 10%
+  });
+
+  // Invariant 3 — the passkey route must check a member's discount at the percent the seam reports
+  // for this order, like the dc-payment route. Drop it there and a 15% member is refused here only.
+  it("a 15% member discount completes over the passkey /verify route ($199 → $169.15)", async () => {
+    const verificationStore = new MemoryVerificationStore();
+    const records = new Map<string, CompletedRecord>();
+    const catalog15: CeremonyCatalog = {
+      createOrder(items, orderId, opts) {
+        const priced = catalog.createOrder(items, orderId);
+        const discount = opts?.loyaltyApplied ? round2(priced.subtotal * 0.15) : 0;
+        return { ...priced, discount, total: round2(priced.subtotal - discount) };
+      },
+    };
+    const stored = catalog15.createOrder([{ productId: "aurora-headphones", quantity: 1 }], "ORD-15");
+    const app = express();
+    mountCeremony(app as never, {
+      verificationStore,
+      orderStore: { read: async (id) => (id === "ORD-15" ? stored : null) },
+      catalog: catalog15,
+      completion: (input) => completeOrder(input, {
+        catalog: catalog15, verificationStore, cart: { clear: async () => {} },
+        records: { read: async (id) => records.get(id), write: async (rec) => void records.set(rec.orderId, rec) },
+      }),
+      signingKey: SIGNING_KEY,
+      discountPercentFor: (id) => (id === "ORD-15" ? 15 : undefined),
+    });
+    await verificationStore.write("ORD-15", { loyalty: { applied: true, membershipNumber: "M-1" } });
+    const res = await authorize({ app } as Harness, "ORD-15");
+    expect(res.body.gates.find((g: { gate: string }) => g.gate === "Amount integrity")?.pass).toBe(true);
+    expect(res.body.completed).toBe(true);
+    expect(records.get("ORD-15")?.amount).toBe(169.15);
   });
 
   it("a replayed verify is idempotent — it records/settles nothing twice", async () => {

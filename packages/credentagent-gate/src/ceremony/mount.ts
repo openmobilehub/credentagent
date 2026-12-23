@@ -192,7 +192,8 @@ export function mountCeremony(app: CeremonyApp, options: Partial<CeremonySeams> 
   const branding = options.branding ?? locals.branding;
   const inspectPresentations = options.inspectPresentations ?? locals.inspectPresentations ?? false;
   const basePath = (options.basePath ?? locals.basePath ?? "").replace(/\/+$/, "");
-  const discountPercentFor = options.discountPercentFor ?? locals.discountPercentFor;
+  // Options only: the percent the payment rails check is not a host setting to publish on app.locals.
+  const discountPercentFor = options.discountPercentFor;
   let signingKey = options.signingKey ?? locals.signingKey;
 
   // Fail fast (CT2) — a load-bearing seam must never silently default. (`origin`

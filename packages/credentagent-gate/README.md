@@ -563,7 +563,7 @@ Built-ins, custom credentials, and effects are one shape (`Credential` + `Effect
 | Builder | Effect | Verifies |
 | :-- | :-- | :-- |
 | `age.over(n)` | `gate()` | the explicit positive `age_over_${n} === true` (an 18+ proof never satisfies a 21+ gate) |
-| `membership.discount(n)` | `discount({ percent: n })` | a non-empty `membership_number`; applies the discount once. `n` must be 0–100 (throws otherwise). On `orders.serve` checkouts the order is priced, and the payment rails check it, at exactly `n`%. On `mount()` hosts your catalog prices the discount and the payment rails still check the default 10%: a catalog pricing any other percent is refused at payment, and `createStorefront()` always prices 10%, whatever `n` says |
+| `membership.discount(n)` | `discount({ percent: n })` | a non-empty `membership_number`; applies the discount once. `n` must be 0–100 (throws otherwise). On `orders.serve` checkouts the order is priced, and the payment rails check it, at exactly `n`%. On `mount()` hosts your catalog prices the discount and the payment rails still check the default 10%: the passkey and wallet payment pages refuse a catalog that prices any other percent (a `verifier` host's delegated page does not check the percent), and `createStorefront()` always prices 10%, whatever `n` says |
 | `payment.in(cur)` | `authorize()` | `authorized === true`; settles last, amount derived from the order |
 
 Wrap each in `required(c)` or `optional(c)` to build the ordered policy array. Attach a call-site

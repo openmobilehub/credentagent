@@ -141,6 +141,11 @@ describe("CredentAgent.mount — back-compat + ceremony delegation (T008)", () =
     composed.requirements(order, [optional(membership.discount(15))]);
     expect(percentFor(b)).toBeUndefined();
   });
+
+  it("BYPASS: ignores a discount percent a host publishes on app.locals — only mount options set it", () => {
+    const app = { locals: { credentagent: { ...validSeams(), discountPercentFor: () => 90 } } as Record<string, unknown> };
+    expect(mountCeremony(app).discountPercentFor).toBeUndefined();
+  });
 });
 
 // ── 007 (US2, F2 wiring proof): mount() PUBLISHES the credential registry so a host's

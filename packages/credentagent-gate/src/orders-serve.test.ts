@@ -428,6 +428,13 @@ describe("orders.serve — amounts that are not exact in binary (#360)", () => {
     await expect(ca.orders.create({ order: whiskey, policy: [required(age.over(21))] })).resolves.toHaveProperty("id");
   });
 
+  it("orders.create() suggests the strictest age when an order mixes age limits", async () => {
+    const ca = new CredentAgent({ walletOrigin: "http://localhost:4000" });
+    const beer = { id: "beer", name: "Beer", quantity: 1, unitPrice: 5, minimumAge: 18 };
+    await expect(ca.orders.create({ order: { ...whiskey, total: 35, lines: [beer, ...whiskey.lines] }, policy: [required(payment.in("usd"))] }))
+      .rejects.toThrow(/line "whiskey" has minimumAge 21.*required\(age\.over\(21\)\)/);
+  });
+
   // Invariant 1 — a 21+ line gates the order even when the policy has no age step: the rails'
   // completion refuses an unproven age-restricted line, so the demo place path must too. create()
   // refuses such an order now; this one is written to the store directly (e.g. stored before
