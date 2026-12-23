@@ -441,9 +441,6 @@ describe("Delegate SD-JWT conformance (draft-gco-oauth-delegate-sd-jwt-00)", () 
       // AP2's `agent_authorization.md` puts the mandate objects here in the clear. Following the
       // draft means this member is absent — if it comes back, we silently switched specs.
       expect(entry.delegate_payload).toBeUndefined();
-      // "REQUIRED string containing either dSD-JWT or dSD-JWT+KB" — NOT the credential's
-      // `dc+sd-jwt` VDC format, which is what AP2's example carries here.
-      expect(entry.format).toBe("dSD-JWT");
       expect(entry.transaction_data_hashes_alg).toEqual(["sha-256"]);
     }
   });
@@ -459,6 +456,9 @@ describe("Delegate SD-JWT conformance (draft-gco-oauth-delegate-sd-jwt-00)", () 
       expect(typeof salt).toBe("string");
       expect(salt.length).toBeGreaterThanOrEqual(22); // ≥128 bits of base64url
       expect(value).toEqual(req.mandates[i]);
+      // Multipaz checks the format against the agent key on each disclosed mandate.
+      expect(value.cnf).toEqual({ jwk: DELEGATE });
+      expect(entry.format).toBe("dSD-JWT+KB");
     });
   });
 
