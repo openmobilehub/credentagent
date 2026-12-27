@@ -115,8 +115,13 @@ Compact serialization:
 <SD-JWT>~~<KB-SD-JWT>~<Delegated Disclosure 1>~…~<Delegated Disclosure M>~
 ```
 
-Each further delegation appends another KB-SD-JWT; a final KB-JWT may be appended for
-proof-of-possession.
+In a Multipaz `delegate` request, `format: "dSD-JWT+KB"` asks the wallet to bind that
+mandate to the agent's public key in `cnf.jwk`. A mandate without `cnf` uses `dSD-JWT`.
+
+The wallet returns the AP2 chain above, ending in `~`. The agent proves possession
+of its key by appending a signed KB-SD-JWT link for the purchase. The resulting
+chain still ends in `~`. The general draft also allows a separate trailing KB-JWT,
+which this AP2 flow rejects as malformed.
 
 ### The credential format
 

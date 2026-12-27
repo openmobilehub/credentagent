@@ -38,14 +38,6 @@ export interface DelegateJwk {
 /** One AP2 Mandate Content object, as it travels in `delegate_payload`. */
 export type MandateContent = Record<string, unknown>;
 
-/**
- * The delegation format a `delegate` entry names — Delegate SD-JWT §7.1: "REQUIRED string
- * containing either dSD-JWT or dSD-JWT+KB". NOT the credential's VDC format (`dc+sd-jwt`), which
- * is what AP2's example carries here; the draft's member names the delegation, not the credential.
- * `dSD-JWT` is the plain form: the holder delegates, and the agent adds its own key binding later.
- */
-export const DELEGATE_FORMAT = "dSD-JWT";
-
 /** The hash algorithms this rail can produce, by their IANA `transaction_data_hashes_alg` name. */
 const HASH_ALGS = { "sha-256": "sha256", "sha-384": "sha384", "sha-512": "sha512" } as const;
 
@@ -212,6 +204,17 @@ export function disclosureDigest(disclosure: string, alg: DelegateHashAlg): stri
   return createHash(HASH_ALGS[alg]).update(disclosure, "ascii").digest("base64url");
 }
 
+function delegationFormat({ cnf }: MandateContent): string {
+  // JSON omits undefined. Multipaz requires +KB for every cnf that reaches the wallet.
+  if (cnf === undefined) return "dSD-JWT";
+  const key = (cnf as { jwk?: Partial<DelegateJwk> } | null)?.jwk;
+  if (key?.kty !== "EC" || key.crv !== "P-256" ||
+      typeof key.x !== "string" || !key.x || typeof key.y !== "string" || !key.y) {
+    throw new Error("A mandate with cnf requires a P-256 delegate key in cnf.jwk");
+  }
+  return "dSD-JWT+KB";
+}
+
 /** The `delegate` request entries for a set of mandates, and the digests they must come back as. */
 export interface DelegateEntries {
   /** One `transaction_data` object per mandate, ready to base64url-encode. */
@@ -249,9 +252,9 @@ export function delegateEntries(args: {
   return {
     disclosures,
     digests: disclosures.map((d) => disclosureDigest(d, alg)),
-    entries: disclosures.map((disclosure) => ({
+    entries: disclosures.map((disclosure, i) => ({
       type: "delegate",
-      format: DELEGATE_FORMAT,
+      format: delegationFormat(args.mandates[i]),
       credential_ids: [args.credentialId],
       transaction_data_hashes_alg: [alg],
       delegate_payload_disclosure: disclosure,

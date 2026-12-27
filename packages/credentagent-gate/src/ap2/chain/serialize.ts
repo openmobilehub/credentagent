@@ -2,10 +2,10 @@
 //
 //   <SD-JWT>~~<KB-SD-JWT 1>~<disclosures…>~~ … ~~<KB-SD-JWT n>~<disclosures…>~
 //
-// Each link is an SD-JWT in its own right; the empty component between two links is what marks
-// where one ends. The chain this package handles is a dSD-JWT (it ends in `~`), never a
-// dSD-JWT+KB: AP2's agent signs its purchase as a terminal KB-SD-JWT hop, not as a trailing
-// KB-JWT, and the AP2 Python SDK does the same.
+// In a Multipaz delegate request, dSD-JWT+KB asks the wallet to bind the mandate to the
+// agent's key in cnf.jwk. The returned AP2 chain still ends in `~`. The agent signs its
+// purchase by adding a terminal KB-SD-JWT link, which also ends in `~`. A separate trailing
+// KB-JWT would change the serialization and splitChain rejects it.
 //
 // RISK, stated where the format lives: the draft is an individual Internet-Draft with no formal
 // standing, and it expires 2026-10-23. The revision implemented is pinned below so a reader can
@@ -20,7 +20,8 @@ export interface ChainLink {
   disclosures: string[];
 }
 
-const isCompactJwt = (s: string): boolean => /^[\w-]+\.[\w-]+\.[\w-]+$/.test(s);
+/** Exactly three dot-separated base64url parts — what the chain code can split, spend and re-serialize. */
+export const isCompactJwt = (s: string): boolean => /^[\w-]+\.[\w-]+\.[\w-]+$/.test(s);
 
 /**
  * Join links, each an SD-JWT serialization ending in `~`, into one dSD-JWT.
@@ -62,9 +63,11 @@ export function splitChain(token: string): ChainLink[] | undefined {
  * disclosures the request carried.
  *
  * The wallet's key binding IS the second link (Delegate SD-JWT §4: "the KB-JWT in the preceding
- * SD-JWT+KB fulfils the role of the Issuer-JWT for the next"). Its disclosures were never on
- * the wire — the verifier sent them in the request — so they are re-attached here, one at a
- * time: §5.1.4 requires exactly one delegate payload disclosed per chain.
+ * SD-JWT+KB fulfils the role of the Issuer-JWT for the next"). `presentation` is held in the
+ * earlier layout, key binding last: the intent-sign rail stores a Delegated-layout answer that way
+ * and drops the mandate disclosures behind its key binding. The disclosures the verifier sent in
+ * the request are re-attached here, one at a time: §5.1.4 requires exactly one delegate payload
+ * disclosed per chain.
  */
 export function walletChain(presentation: string, disclosure: string): string | undefined {
   const cut = presentation.lastIndexOf("~");
