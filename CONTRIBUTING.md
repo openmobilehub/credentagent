@@ -145,11 +145,9 @@ review.
 
 ### Show the example first
 
-For a new or changed public API, post the caller-side example — the code a sample app would need to
-use it — in the issue or a draft pull request, and get a maintainer's OK **before** you implement. It
-should fit on one screen (about 30 lines for one feature) and read top to bottom as what the developer
-is trying to do. If you can't get it there, that is the conversation to have before any code is
-written: the API isn't finished (REVIEW.md §3, Principle 12).
+For a **new** public API, post the caller-side example — the code a sample app would need to use it — in
+the issue or a draft pull request, and get a maintainer's OK **before** you implement. A small change to
+an existing API doesn't need that step. What makes the example good enough is in REVIEW.md §3.
 
 ### Big changes
 
@@ -193,11 +191,8 @@ rules still apply; this is the check we run on ourselves first.
   writes, and what they see.
 - A claim that something was verified ("X's SDK accepts our output") links to the script, test or CI
   job that shows it, so anyone can run it again.
-- On the project board, a card moves to **In review** only when the above holds. Until then it stays
-  **In progress**, and a reviewer sends it back without a deep read.
-- No review bot runs in those repositories, so run the check yourself before you ask.
-  [`review-to-the-bar`](https://github.com/openmobilehub/review-to-the-bar) is a Claude Code skill
-  that walks through it in any checkout; its findings go in the description.
+- No review bot runs in those repositories, so run `/review-to-the-bar` yourself before you ask (see
+  *Code review* above); its findings go in the description.
 
 ## Tests must exercise the bypass paths
 
@@ -260,7 +255,7 @@ turns up something off, fix it or flag it.
 - [ ] `npm run lint` passes — a new `eslint-disable` needs a one-line justification.
 - [ ] `npm run test` passes, and new tests cover the security-critical / bypass paths.
 - [ ] For any UI/flow change: you drove the real UI end-to-end and confirmed **every screen tells the truth** — not just that the happy path completes (no stale/locked page for a paid order, no step or label claiming something that didn't happen).
-- [ ] For a new or changed public API: the caller-side example was agreed before you built it, fits on one screen, and reads without explanation.
+- [ ] For a new public API: the caller-side example was agreed before you built it. For a new or changed one: it reads without explanation (REVIEW.md §3).
 - [ ] Every commit is signed off (`git commit -s`); the DCO check will be green.
 - [ ] You pushed a branch to this repo (not a fork) so the automated review can run.
 - [ ] You ran `/review-to-the-bar` on the draft and put its scorecard, cold-read packet and what

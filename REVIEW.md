@@ -72,13 +72,15 @@ regressions:
   low-level primitive by hand — the API failed; fix the API, never dress up the
   example.
 - **The sample app is the measurement.** The code a sample app needs in order to
-  use a new/changed feature is the code every developer will have to write. It
-  fits on one screen — about 30 lines for one feature — and reads top to bottom
-  as what the developer is trying to do: no setup block before the point, no
-  type they must look up to follow it, names that state what they do. Longer
-  than that, or it needs explaining → the API is not finished; request changes
-  on the API. A screen or flow every app would have to hand-build belongs in the
-  library, with an override for an app that wants its own (Principle 12).
+  use a new/changed feature is the code every developer will have to write. Count
+  the lines a developer writes for that one feature — not imports, server boot, or
+  the rest of an example file. Aim for one screen, about 30 lines, readable top to
+  bottom as what the developer is trying to do: no setup block before the point, no
+  type they must look up to follow it, names that state what they do. About 30 is a
+  prompt to look, not a pass/fail line: it is request-changes when the extra lines
+  are plumbing the library should own, or the code can't be followed without
+  opening the source. A screen or flow every app would have to hand-build belongs
+  in the library, with an override for an app that wants its own (Principle 12).
 
 Quick gate: configure once then declarative calls; result is typed plain data
 (`{ ok, reason, … }`); consistent with sibling shapes/verbs; names state the
