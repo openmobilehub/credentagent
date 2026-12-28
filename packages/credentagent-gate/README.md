@@ -647,10 +647,42 @@ A runnable version, with a spend tool and the MCP wiring, is [`examples/cards-gr
 
 `/cards` runs on Node: `createCards()` reads the built page with `node:fs`, so don't bundle it for a browser.
 
+### Ask the person to approve a permission (server half)
+
+Pass your [`createPermissions()`](#permissions--remember-what-you-asked-a-person-to-approve-and-wait-for-it) result, and name your purchase tool:
+
+```js
+import { createPermissions } from "@openmobilehub/credentagent-gate/agent";
+
+const permissions = createPermissions({ read });                       // how to ask a store about a grant
+const cards = createCards({ permissions, tools: { buy: "buy" } });     // once per process
+cards.register(server);                                                // also adds the two tools below
+
+server.registerTool("request-permission", { inputSchema, _meta: cards.toolMeta() }, async (args) => {
+  const grant = await askTheStoreForAGrant(args);                      // your call to the store
+  return cards.permission({
+    store: { id: args.store, name: grant.store },
+    grantId: grant.grantId,
+    approveUrl: grant.approveUrl,                                      // a QR only if it is a safe web address
+    products: grant.products,
+    limits: { perSpend: args.perSpend, budget: args.budget, currency: "USD" },
+    why: args.why,
+    trustLevel: grant.trustLevel,                                      // the store's claim
+  });
+});
+```
+
+The result carries a `trackingId`, the approval link and its QR code (in `_meta`, so it costs the model
+no context). `cards.register(server)` adds `wait-for-approval`, which the model calls until the person
+approves (rename it with `tools.wait`, or pass `registerWait: false` and write your own around
+`permissions.wait()`), and `credentagent-permission-status`, which only the card calls. Both take a
+`trackingId` and nothing else, and neither can spend. The card that draws the permission is the next
+step: today the page shows nothing for it, and the person approves from the link in the model's reply.
+
 A card only shows; it never decides — every limit must be enforced on your server. Today the page renders
 grants; `/cards` with no `view` lists them all (`?view=grant-pending`, `grant-product`, `grant-category`,
 `grant-open`, `grant-low`, `grant-spent`, `grant-revoked`, `grant-declined`). The
-permission card with a QR code, the offers card and the receipt card are next
+permission card, the offers card and the receipt card are next
 ([#256](https://github.com/openmobilehub/credentagent/issues/256)).
 
 ## Bring your own host — mount on YOUR MCP server

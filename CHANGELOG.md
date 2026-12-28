@@ -28,6 +28,10 @@ npm actually serves with `npm view @openmobilehub/credentagent-gate version`.
 
 ### Added
 
+- **Permission cards, server half** (`@openmobilehub/credentagent-gate/cards`):
+  `createCards({ permissions })`, `cards.permission()`, and the `wait-for-approval` and
+  `credentagent-permission-status` tools that `cards.register()` adds. The card that draws the
+  permission is not built yet.
 - `createPermissions()` in `@openmobilehub/credentagent-gate/agent`: an agent remembers the spending
   permissions it asked a person to approve, and waits for the approval. `track({ store, grantId })`
   returns a `trackingId` (the same id for the same `store.id` and `grantId`); `wait(trackingId)`

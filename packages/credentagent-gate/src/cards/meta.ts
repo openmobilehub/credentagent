@@ -64,9 +64,37 @@ interface ResourceRead {
   contents: Array<{ uri: string; mimeType: string; text: string; _meta: Record<string, unknown> }>;
 }
 
+/** `{ trackingId: string }` as a Standard Schema with its JSON Schema: the MCP SDK validates tool input
+ *  through `validate` and lists `jsonSchema`. */
+export interface TrackingIdSchema {
+  readonly "~standard": {
+    readonly version: 1;
+    readonly vendor: string;
+    readonly validate: (value: unknown) => { value: { trackingId: string } } | { issues: ReadonlyArray<{ message: string }> };
+    readonly jsonSchema: { readonly input: (options: unknown) => Record<string, unknown>; readonly output: (options: unknown) => Record<string, unknown> };
+  };
+}
+
+interface KitToolResult {
+  [key: string]: unknown;
+  content: Array<{ type: "text"; text: string }>;
+  structuredContent?: Record<string, unknown>;
+}
+
 /** The slice of an MCP server the kit registers through. */
 export interface CardsServer {
   registerResource(name: string, uri: string, metadata: { mimeType: string }, read: () => Promise<ResourceRead>): unknown;
+  registerTool(
+    name: string,
+    config: {
+      title: string;
+      description: string;
+      inputSchema: TrackingIdSchema;
+      annotations: { readOnlyHint: true };
+      _meta: Record<string, unknown>;
+    },
+    handler: (args: { trackingId: string }) => Promise<KitToolResult>,
+  ): unknown;
 }
 
 /** The MCP Apps CSP: no network origins, and no bare `data:` — the MCP Apps default view CSP already
