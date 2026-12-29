@@ -60,11 +60,9 @@ const UNSAFE_LINK_NOTE = "The merchant's approveUrl isn't a safe web address: do
 const NEEDS_PERMISSIONS = "createCards({ permissions, tools: { buy } }) is required for permission cards: pass your createPermissions() result.";
 const NO_GRANT_NOTE = "The store didn't return a permission, so there is nothing for the person to approve. Tell them.";
 
-function permissionNote(wait: string, safeLink: boolean): string {
-  return safeLink
-    ? `Ask the person to approve this permission: give them the approveUrl link and the limits below (a card, if they see one, shows the link as a QR code). Then, without ending your turn, call ${wait} with the trackingId.`
-    : `${UNSAFE_LINK_NOTE} Tell the person this permission can't be approved from here.`;
-}
+const approveNote = (wait: string) =>
+  `Ask the person to approve this permission: give them the approveUrl link and the limits below. Then, without ending your turn, call ${wait} with the trackingId.`;
+const NO_LINK_NOTE = "Tell the person this permission can't be approved from here.";
 
 const text = (value: unknown): string | undefined => (typeof value === "string" && value ? value : undefined);
 
@@ -115,7 +113,8 @@ export function createCards(options: CardsOptions = {}): Cards {
       // Through JSON once, so the card's data has no `undefined` keys.
       return cardResult(
         JSON.parse(JSON.stringify(data)) as PermissionCardData,
-        opts?.note ?? permissionNote(tools.wait, approveUrl !== undefined),
+        // The unsafe-link warning stays on the developer's own note too, as on `grant()` (FR-11).
+        approveUrl === undefined ? `${opts?.note ?? NO_LINK_NOTE} ${UNSAFE_LINK_NOTE}` : (opts?.note ?? approveNote(tools.wait)),
         qr ? { [QR_META_KEY]: qr } : undefined,
       );
     },

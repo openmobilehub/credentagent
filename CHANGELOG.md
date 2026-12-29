@@ -40,7 +40,7 @@ npm actually serves with `npm view @openmobilehub/credentagent-gate version`.
   every reader, and a run of waits stops after 15 minutes pending or 2 minutes of failed reads.
   A read that has not answered after 10 s counts as a failed read, and `onReadError` says why a read
   failed. `trackingId`s start with `trk_`. Permissions are remembered in this process unless a
-  `PermissionMemory` is passed; no shared one ships yet. Nothing in the packages calls it yet (#436, part of #256).
+  `PermissionMemory` is passed; no shared one ships yet. The card kit's `cards.permission()` and wait tool use it (#436, part of #256).
 - The grant signing page now accepts the SD-JWT Payment card from Multipaz's issuer
   (`payment_sca_sd_jwt` at `issuer.multipaz.org`), as well as the test card `tools/demo-pki/mint/`
   mints. The request asks the wallet for either `credential_id` (the official card) or

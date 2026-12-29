@@ -67,6 +67,21 @@ describe("cards.permission", () => {
     }
   });
 
+  it("drops the store's own address when it isn't a safe web one, and keeps a safe one", async () => {
+    const { cards } = await setup();
+    const storeOf = async (url: string) => (await cards.permission({ ...input, store: { ...input.store, url } })).structuredContent.store;
+    for (const url of UNSAFE_LINKS) expect(await storeOf(url)).not.toHaveProperty("url");
+    expect(await storeOf("https://beanbarn.example")).toHaveProperty("url", "https://beanbarn.example");
+  });
+
+  it("keeps the unsafe-link warning on the developer's own note", async () => {
+    const { cards } = await setup();
+    const unsafe = await cards.permission({ ...input, approveUrl: "javascript:alert(1)" }, { note: "My note." });
+    expect(unsafe.content[0]!.text.split("\n\n")[0]).toMatch(/^My note\. .*isn't a safe web address/);
+    const safe = await cards.permission(input, { note: "My note." });
+    expect(safe.content[0]!.text.split("\n\n")[0]).toBe("My note.");
+  });
+
   it("keeps the link but drops the QR when the link is too long for one", async () => {
     const { cards } = await setup();
     const approveUrl = `https://beanbarn.example/${"a".repeat(5_000)}`;
