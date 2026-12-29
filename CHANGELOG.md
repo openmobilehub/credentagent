@@ -26,12 +26,10 @@ npm actually serves with `npm view @openmobilehub/credentagent-gate version`.
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-29
+
 ### Added
 
-- **Permission cards, server half** (`@openmobilehub/credentagent-gate/cards`):
-  `createCards({ permissions })`, `cards.permission()`, and the `wait-for-approval` and
-  `credentagent-permission-status` tools that `cards.register()` adds. The card that draws the
-  permission is not built yet.
 - `createPermissions()` in `@openmobilehub/credentagent-gate/agent`: an agent remembers the spending
   permissions it asked a person to approve, and waits for the approval. `track({ store, grantId })`
   returns a `trackingId` (the same id for the same `store.id` and `grantId`); `wait(trackingId)`
@@ -40,7 +38,7 @@ npm actually serves with `npm view @openmobilehub/credentagent-gate version`.
   every reader, and a run of waits stops after 15 minutes pending or 2 minutes of failed reads.
   A read that has not answered after 10 s counts as a failed read, and `onReadError` says why a read
   failed. `trackingId`s start with `trk_`. Permissions are remembered in this process unless a
-  `PermissionMemory` is passed; no shared one ships yet. The card kit's `cards.permission()` and wait tool use it (#436, part of #256).
+  `PermissionMemory` is passed; no shared one ships yet. Nothing in the packages calls it yet (#436, part of #256).
 - Agent-signed purchases, opt-in: `new CredentAgent({ agents: { trust: "presence-only-demo" } })` makes
   `grants.serve(app)` also serve the store's side of a purchase by an agent that holds its own key — the
   permission, a quote, and a proof route (`/credentagent/grants/:id/delegation`, `/purchases`,
@@ -97,9 +95,7 @@ npm actually serves with `npm view @openmobilehub/credentagent-gate version`.
   `createCards({ tools: { revoke } })`. A tool with no visibility of its own can be called by a card
   in Claude, so give every tool that spends `_meta: { ui: { visibility: ["model"] } }` and leave
   `openai/widgetAccessible` unset or `false`. The storefront's own tools don't follow this yet,
-  `spend-from-grant` included: they move onto `cards.toolMeta()` in a later step (#293). The `/cards`
-  entry point now runs on Node: it reads the built page with `node:fs` (#435). 0.6.0 exported only
-  types and one constant from it, so code that imported it into a browser bundle must stop.
+  `spend-from-grant` included: they move onto `cards.toolMeta()` in a later step (#293).
 - `grantView(grant, { product? })` from `@openmobilehub/credentagent-gate`: a live grant as the plain
   data a card renders. A server on the gate's grants writes
   `cards.grant(await grantView(await credentagent.grants.retrieve(id)))`, with no projection of its
@@ -115,19 +111,23 @@ npm actually serves with `npm view @openmobilehub/credentagent-gate version`.
 
 ### Changed
 
-- The spending-grant card's trust line no longer says "not wallet-signed" for every grant. A grant still
-  waiting for approval (or declined) says "not approved"; a grant the store reports as signed on the
-  person's phone says so, attributed to the store ("as the store reports it"), and that the card did not
-  check the signature or the credential's issuer. An unknown or missing level says "not recognised". A list
-  of grants shows one line per distinct sentence. The grant's own page, after the wallet signs or the
-  grant is declined, no longer says approving there "stands in for the wallet ceremony". The agent note on a pending spending grant
-  now asks for a short reply only when the human already sees the card (#429).
-- The storefront widget's pending spending-grant card shows Approve and Decline only when the
+- **BREAKING:** `@openmobilehub/credentagent-gate/cards` now runs on Node only: it reads the built
+  card page with `node:fs`. 0.6.0 exported only types and one constant from it. **Migration:** if
+  you imported it into a browser bundle, stop; type-only imports (`import type`) still work (#435).
+- The spending-grant card's trust line no longer says "not wallet-signed" for every grant: it follows the
+  grant's state and then its `trustLevel`, in the fixed sentences listed below. A list of grants shows one
+  line per distinct sentence. The grant's own page, after the wallet signs or the grant is declined, no
+  longer says approving there "stands in for the wallet ceremony". The agent note on a pending spending
+  grant now asks for a short reply only when the human already sees the card (#429).
+- **BREAKING (TypeScript):** a `Grant` now has a required `ref`, and an order's `authorization` can be
+  `"delegated"` as well as `"direct"`. **Migration:** add `ref` to any `Grant` you build by hand (a test
+  double, for example), and handle `"delegated"` wherever you switch on `authorization` (#263).
+- **BREAKING (plain-`http:` hosts):** the storefront widget's pending spending-grant card shows Approve and Decline only when the
   approval link is an `https:` address, or `http:` on `localhost`, `127.0.0.1` or `[::1]`. Otherwise
   it says "The merchant's link isn't a safe web address, so this card doesn't show it." The link is
   built from the gate's `walletOrigin`, so a wallet origin on plain `http:` anywhere else (a LAN
   address, a `.local` name, a `*.localhost` subdomain) no longer gets the buttons: serve it over
-  `https:` or use `localhost` (#434).
+  `https:` or use `localhost`. **Migration:** serve your `walletOrigin` over `https:` (#434).
 - A spending-grant card's honesty line, in the storefront widget too, is now one of the card kit's
   fixed sentences, chosen by the grant's `trustLevel` and worded as the merchant's claim. A
   click-approved grant now reads "As the merchant reports it: a demo, approved with a click on a page —
@@ -202,6 +202,44 @@ npm actually serves with `npm view @openmobilehub/credentagent-gate version`.
   transaction_data_hash … (update the wallet app)". Multipaz renamed the signed amount fields to
   `transactionDataHash` / `transactionDataHashAlg` in August 2026, and the gate only read the old
   names. It now reads both, and still refuses a missing or mismatched hash.
+- Multipaz Wallet no longer refuses to sign a spending permission tied to the agent's key ("Pass
+  cannot be sent"). The signing request now names that format `dSD-JWT+KB`, and keeps `dSD-JWT` for a
+  mandate with no key. A mandate whose `cnf` holds no complete P-256 key now throws. Checked locally;
+  signing end to end on a physical phone with this change has not been verified (#481).
+
+### Known issues
+
+These are the security, money and demo-blocking bugs open in 0.7.0, not every open bug. The rest are in
+the [open bug list](https://github.com/openmobilehub/credentagent/issues?q=is%3Aissue+is%3Aopen+label%3Abug).
+
+**Checks and policies**
+- The built-in pages accept a typed-in claim such as "over 21" with no wallet, with no switch to turn
+  this off (#352).
+- An age check in the policy is only enforced when the item has a `minimumAge` (#354).
+- A spending grant skips a store's custom credential checks, such as a prescription (#139).
+- The delegated page decides whether there is a payment from every policy the server has seen (#353), and
+  the identity-only approve page shows no amount though a `settle` step still charges (#409).
+
+**Agent purchases and spending permissions**
+- The AI can switch a spending grant to click-to-approve and approve it itself (#280).
+- With `agents` on, anyone who knows a grant id can read its signed permission, including what the wallet
+  disclosed with it; spending still needs the agent's key (#453).
+- With `agents` on, the budget is given back when the order store saves an order and then fails (#482).
+- Two purchases at the same moment can spend past the signed budget (#261, and #287 in the demo stores).
+- A store accepts an agent's purchase that names no way to pay (#262).
+- A phone-signed permission lasts a year, and revoking the grant doesn't end it (#239).
+- A signed $50 budget reads as $5,000 to AP2's reference code (#282).
+- A store's price quote never expires (#249), and two stores sharing one `walletOrigin` and signing key
+  accept each other's quotes (#335).
+- `verifyDelegatedPurchase` accepts a missing nonce or audience from a JavaScript caller (#324).
+
+**Orders, privacy and wallet pages**
+- The Multipaz Wallet on Android has been seen crashing on "Agree and continue" at checkout (#480).
+- A total such as 3 × $4.90 is refused at payment (#360).
+- Double-clicking "Complete purchase (demo)" can fulfil an order twice with a shared order store (#358).
+- The order's proof receipt repeats some values the wallet disclosed (#350).
+- The phone-wallet payment page shows check results without escaping them (#196).
+- The gate decides its own web address from a header the client can set (#229).
 
 ## [0.6.0] - 2026-10-19
 
@@ -440,7 +478,8 @@ First release, under the name `@openmobilehub/attesto-*` (renamed to `attestomcp
 - The storefront: `createStorefront()`, a runnable catalog-injected MCP shopping server, and the
   pure pricing / order model.
 
-[Unreleased]: https://github.com/openmobilehub/credentagent/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/openmobilehub/credentagent/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/openmobilehub/credentagent/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/openmobilehub/credentagent/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/openmobilehub/credentagent/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/openmobilehub/credentagent/compare/v0.3.1...v0.4.0
