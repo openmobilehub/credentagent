@@ -162,6 +162,9 @@ The one rule that catches most regressions:
   assembling stores, a context, calling a low-level primitive by hand — the **API** failed; fix the API,
   never dress up the example. (`DelegatedGate` exists because its example was ugly — see the worked
   ugly→elegant case in the rubric, Principle 12.)
+- **The sample app is the measurement.** Keep what a developer writes for one feature to one screen; if it
+  runs longer or needs explaining, raise it as an API question (REVIEW.md §3). This holds for work done for
+  this project in other repos too (CONTRIBUTING.md, "The same bar outside this repo").
 
 Quick gate for any new/changed public API (full list in the rubric):
 
