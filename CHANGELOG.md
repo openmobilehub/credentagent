@@ -26,6 +26,8 @@ npm actually serves with `npm view @openmobilehub/credentagent-gate version`.
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-28
+
 ### Added
 
 - `createPermissions()` in `@openmobilehub/credentagent-gate/agent`: an agent remembers the spending
@@ -93,9 +95,7 @@ npm actually serves with `npm view @openmobilehub/credentagent-gate version`.
   `createCards({ tools: { revoke } })`. A tool with no visibility of its own can be called by a card
   in Claude, so give every tool that spends `_meta: { ui: { visibility: ["model"] } }` and leave
   `openai/widgetAccessible` unset or `false`. The storefront's own tools don't follow this yet,
-  `spend-from-grant` included: they move onto `cards.toolMeta()` in a later step (#293). The `/cards`
-  entry point now runs on Node: it reads the built page with `node:fs` (#435). 0.6.0 exported only
-  types and one constant from it, so code that imported it into a browser bundle must stop.
+  `spend-from-grant` included: they move onto `cards.toolMeta()` in a later step (#293).
 - `grantView(grant, { product? })` from `@openmobilehub/credentagent-gate`: a live grant as the plain
   data a card renders. A server on the gate's grants writes
   `cards.grant(await grantView(await credentagent.grants.retrieve(id)))`, with no projection of its
@@ -111,6 +111,9 @@ npm actually serves with `npm view @openmobilehub/credentagent-gate version`.
 
 ### Changed
 
+- **BREAKING:** `@openmobilehub/credentagent-gate/cards` now runs on Node only: it reads the built
+  card page with `node:fs`. 0.6.0 exported only types and one constant from it. **Migration:** if
+  you imported it into a browser bundle, stop; type-only imports (`import type`) still work (#435).
 - The spending-grant card's trust line no longer says "not wallet-signed" for every grant. A grant still
   waiting for approval (or declined) says "not approved"; a grant the store reports as signed on the
   person's phone says so, attributed to the store ("as the store reports it"), and that the card did not
@@ -118,12 +121,12 @@ npm actually serves with `npm view @openmobilehub/credentagent-gate version`.
   of grants shows one line per distinct sentence. The grant's own page, after the wallet signs or the
   grant is declined, no longer says approving there "stands in for the wallet ceremony". The agent note on a pending spending grant
   now asks for a short reply only when the human already sees the card (#429).
-- The storefront widget's pending spending-grant card shows Approve and Decline only when the
+- **BREAKING (plain-`http:` hosts):** the storefront widget's pending spending-grant card shows Approve and Decline only when the
   approval link is an `https:` address, or `http:` on `localhost`, `127.0.0.1` or `[::1]`. Otherwise
   it says "The merchant's link isn't a safe web address, so this card doesn't show it." The link is
   built from the gate's `walletOrigin`, so a wallet origin on plain `http:` anywhere else (a LAN
   address, a `.local` name, a `*.localhost` subdomain) no longer gets the buttons: serve it over
-  `https:` or use `localhost` (#434).
+  `https:` or use `localhost`. **Migration:** serve your `walletOrigin` over `https:` (#434).
 - A spending-grant card's honesty line, in the storefront widget too, is now one of the card kit's
   fixed sentences, chosen by the grant's `trustLevel` and worded as the merchant's claim. A
   click-approved grant now reads "As the merchant reports it: a demo, approved with a click on a page —
@@ -198,6 +201,19 @@ npm actually serves with `npm view @openmobilehub/credentagent-gate version`.
   transaction_data_hash … (update the wallet app)". Multipaz renamed the signed amount fields to
   `transactionDataHash` / `transactionDataHashAlg` in August 2026, and the gate only read the old
   names. It now reads both, and still refuses a missing or mismatched hash.
+- Multipaz Wallet no longer refuses to sign a spending permission tied to the agent's key ("Pass
+  cannot be sent"). The signing request now names that format `dSD-JWT+KB`, and keeps `dSD-JWT` for a
+  mandate with no key. A mandate whose `cnf` holds no complete P-256 key now throws. Checked locally;
+  signing end to end on a physical phone with this change has not been verified (#481).
+
+### Known issues
+
+- The Multipaz Wallet on Android has been seen crashing on "Agree and continue" at checkout, for the
+  age check and the payment (#480).
+- A spending grant skips a store's custom credential checks, such as a prescription (#139).
+- The gate's built-in pages accept a typed-in claim such as "over 21" with no wallet (#352).
+- A store's price quote never expires (#249), and two stores sharing one `walletOrigin` and signing
+  key accept each other's quotes (#335).
 
 ## [0.6.0] - 2026-10-19
 
@@ -436,7 +452,8 @@ First release, under the name `@openmobilehub/attesto-*` (renamed to `attestomcp
 - The storefront: `createStorefront()`, a runnable catalog-injected MCP shopping server, and the
   pure pricing / order model.
 
-[Unreleased]: https://github.com/openmobilehub/credentagent/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/openmobilehub/credentagent/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/openmobilehub/credentagent/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/openmobilehub/credentagent/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/openmobilehub/credentagent/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/openmobilehub/credentagent/compare/v0.3.1...v0.4.0
