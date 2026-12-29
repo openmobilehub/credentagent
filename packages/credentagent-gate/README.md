@@ -457,8 +457,8 @@ with a new quote):
 **If the agent loses its context or its key.**
 - *Context lost, key kept:* an agent that had not yet sent a proof is not stuck. It fetches `/delegation` again (a revoked grant answers `revoked`, a pending one
   `not-authorized`) and asks for a new quote; quotes it left open run out by themselves. An agent that sent a proof and lost the answer needs what it sent:
-  **write the quote and the proof to disk before posting**. Posting the same proof again returns the same receipt (`replayed: true`) for at least
-  12 minutes after the quote, from the same server process; a proof signed again is a different proof and gets `nonce-used`. Without the saved proof, read
+  **write the quote and the proof to disk before posting**. Posting the same proof again returns the same receipt (`replayed: true`) for about
+  12 minutes after the quote, from the same server process (less if that server is holding 10,000 quotes, which drops old ones to make room); a proof signed again is a different proof and gets `nonce-used`. Without the saved proof, read
   `GET /credentagent/orders/:id/status` (the order id is the cart id inside the quoted `checkoutJwt`) or ask the store, which can match `grantRef` to `grant.ref`.
 - *Key lost:* nobody can spend that grant — the gate never holds the key, and `grant.spend()` refuses it with `agent-held-key`. Nothing is drawn;
   revoke the grant and have the person approve a new one with a new key. The old signed permission stays valid until it expires, but it is unusable without the key.
