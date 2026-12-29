@@ -397,8 +397,9 @@ check it today — so every sentence says so:
   - `false` (the server spends the grant): the closed card's "No further purchases will be made." and
     the approval card's "or you revoke it".
   - `true` (an agent-held key, set from how the grant was created, signed or not yet): "If it was
-    approved before being revoked, the agent keeps its signed copy: revoking doesn't recall it." and
-    "Once you sign, revoking won't recall it from the agent." The first is conditional because a grant
+    approved before being revoked, the agent keeps its signed copy: revoking doesn't recall it. A store
+    that checks this grant still refuses it." and "Once you sign, revoking won't recall it from the agent.
+    A store that checks this grant still refuses it once revoked." The first is conditional because a grant
     revoked before it was approved left nothing in the agent's hands, even when the person was signing
     at that moment.
   - Anything else: "Spending is refused from now on, unless the agent holds its own signed copy of this

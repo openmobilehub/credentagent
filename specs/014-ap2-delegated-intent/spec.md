@@ -268,7 +268,8 @@ without `agentKey` keeps the gate-held key and server-side spending of spec 012.
 `examples/delegated-purchase/` runs the agent as a separate OS process.
 
 *Known limit:* revoking a grant does not recall a permission the agent already holds.
-`verifyDelegatedPurchase` does not consult the grant, so the permission is spendable until the
+`verifyDelegatedPurchase` does not consult the grant, so the permission is spendable (at a store that only
+runs it; a store that opts in to `agents` does check the grant and refuses a revoked one) until the
 expiry it was signed with. That is a year from creation today, because grants do not yet take
 their own expiry (see *Known gaps and risks*).
 
