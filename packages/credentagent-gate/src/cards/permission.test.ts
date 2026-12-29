@@ -82,6 +82,15 @@ describe("cards.permission", () => {
     expect(safe.content[0]!.text.split("\n\n")[0]).toBe("My note.");
   });
 
+  it("treats a link that isn't text as unsafe, so a list can't carry a second link along", async () => {
+    const { cards } = await setup();
+    for (const approveUrl of [["https://beanbarn.example/a", "javascript:alert(1)"], 42]) {
+      const result = await cards.permission({ ...input, approveUrl: approveUrl as unknown as string });
+      expect(result.structuredContent).not.toHaveProperty("approveUrl");
+      expect(result.content[0]!.text).not.toContain("javascript:");
+    }
+  });
+
   it("keeps the link but drops the QR when the link is too long for one", async () => {
     const { cards } = await setup();
     const approveUrl = `https://beanbarn.example/${"a".repeat(5_000)}`;
@@ -114,6 +123,31 @@ describe("the tools register() adds", () => {
     const registered: string[] = [];
     createCards().register({ registerResource: (n, u, m, r) => server.registerResource(n, u, m, r), registerTool: (name) => registered.push(name) });
     expect(registered).toEqual([]);
+  });
+
+  it("needs registerTool only with permissions, and says so", async () => {
+    const resourcesOnly = { registerResource: () => {} };
+    expect(() => createCards().register(resourcesOnly)).not.toThrow();
+    const permissions = createPermissions({ read: async () => ({ status: "pending" }) });
+    expect(() => createCards({ permissions, tools: { buy: "buy" } }).register(resourcesOnly)).toThrow("needs a server with `registerTool`");
+  });
+
+  it("two short outages far apart don't tell the card to give up", async () => {
+    let t = 1_000_000;
+    const permissions = createPermissions({
+      read: async () => { throw new Error("down"); },
+      clock: { now: () => t, sleep: async (ms) => void (t += ms) },
+    });
+    const cards = createCards({ permissions, tools: { buy: "buy" } });
+    const handlers: Record<string, (a: { trackingId: string }) => Promise<any>> = {};
+    cards.register({ registerResource: () => {}, registerTool: (name, _config, handler) => (handlers[name] = handler) });
+    const trackingId = trackingIdOf(await cards.permission(input));
+    const status = async () => (await handlers[PERMISSION_STATUS_TOOL]!({ trackingId })).structuredContent;
+    await status();
+    t += 600_000; // ten quiet minutes
+    expect(await status()).toEqual({ ok: false, status: "read-failed", stop: false });
+    for (let i = 0; i < 4; i++) await status(); // one outage that does last 2 minutes
+    expect(await status()).toMatchObject({ stop: true });
   });
 
   it("only the card calls the status tool, and only the model calls the wait tool", async () => {

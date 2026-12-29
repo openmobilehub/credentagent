@@ -58,7 +58,9 @@ export function waitReply(result: PermissionResult, tools: ToolNames, limits: Pi
   }
 }
 
-export function registerStatusTool(server: CardsServer, internals: PermissionInternals): void {
+export type ToolServer = CardsServer & Required<Pick<CardsServer, "registerTool">>;
+
+export function registerStatusTool(server: ToolServer, internals: PermissionInternals): void {
   server.registerTool(
     PERMISSION_STATUS_TOOL,
     {
@@ -75,7 +77,7 @@ export function registerStatusTool(server: CardsServer, internals: PermissionInt
   );
 }
 
-export function registerWaitTool(server: CardsServer, permissions: Permissions, internals: PermissionInternals, tools: ToolNames): void {
+export function registerWaitTool(server: ToolServer, permissions: Permissions, internals: PermissionInternals, tools: ToolNames): void {
   server.registerTool(
     tools.wait,
     {

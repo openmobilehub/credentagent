@@ -108,6 +108,7 @@ interface PermissionRecord {
   run?: { startedAt: number; endedAt?: number; openUntil?: number };
   /** When reads started failing, with no success since. */
   failingSince?: number;
+  lastFailedAt?: number;
 }
 
 type ReadOutcome =
@@ -195,6 +196,9 @@ export function createPermissions(options: PermissionsOptions): Permissions {
     const at = now();
     if (!valid) {
       const updated = await update(trackingId, (r) => {
+        // Failures a quiet spell apart are not one outage: the card reads with no wait run to reset this.
+        if (at - (r.lastFailedAt ?? at) > Math.max(graceMs, READ_TIMEOUT_MS + POLL_MS)) r.failingSince = at;
+        r.lastFailedAt = at;
         r.failingSince ??= at;
       });
       return updated ? { kind: "failed" } : { kind: "unknown" };

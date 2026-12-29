@@ -15,7 +15,7 @@ import { cardResult, type CardResult } from "./results.js";
 import { REVOKE_TOOL_META, type GrantViewData } from "./grant-view.js";
 import { isSafeLink } from "./links.js";
 import { PERMISSION_INTERNALS, type PermissionInternals, type Permissions } from "../agent/permissions.js";
-import { registerStatusTool, registerWaitTool, type ToolNames } from "./permission-tools.js";
+import { registerStatusTool, registerWaitTool, type ToolNames, type ToolServer } from "./permission-tools.js";
 import { qrDataUrl } from "./qr.js";
 import { NOTICE_KIND, PERMISSION_KIND, QR_META_KEY, type PermissionCardData, type PermissionInput } from "./permission-view.js";
 
@@ -61,7 +61,7 @@ const NEEDS_PERMISSIONS = "createCards({ permissions, tools: { buy } }) is requi
 const NO_GRANT_NOTE = "The store didn't return a permission, so there is nothing for the person to approve. Tell them.";
 
 const approveNote = (wait: string) =>
-  `Ask the person to approve this permission: give them the approveUrl link and the limits below. Then, without ending your turn, call ${wait} with the trackingId.`;
+  `Ask the person to approve this permission: give them the approveUrl link and the limits below. The trustLevel is the store's own claim, not checked here. Then, without ending your turn, call ${wait} with the trackingId.`;
 const NO_LINK_NOTE = "Tell the person this permission can't be approved from here.";
 
 const text = (value: unknown): string | undefined => (typeof value === "string" && value ? value : undefined);
@@ -82,10 +82,13 @@ export function createCards(options: CardsOptions = {}): Cards {
   return {
     html: page.html,
     register(server) {
+      if (permissions && typeof server.registerTool !== "function") {
+        throw new TypeError("cards.register: `permissions` needs a server with `registerTool` (an McpServer has it) for the wait and status tools.");
+      }
       registerCardResources(server, page.html, uris);
       if (!permissions || !internals) return;
-      registerStatusTool(server, internals);
-      if (options.registerWait !== false) registerWaitTool(server, permissions, internals, tools);
+      registerStatusTool(server as ToolServer, internals);
+      if (options.registerWait !== false) registerWaitTool(server as ToolServer, permissions, internals, tools);
     },
     toolMeta: (metaOptions) => cardToolMeta(uris, metaOptions),
     grant: (view, opts) => {

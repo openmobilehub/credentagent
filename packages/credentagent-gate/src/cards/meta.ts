@@ -84,7 +84,8 @@ interface KitToolResult {
 /** The slice of an MCP server the kit registers through. */
 export interface CardsServer {
   registerResource(name: string, uri: string, metadata: { mimeType: string }, read: () => Promise<ResourceRead>): unknown;
-  registerTool(
+  /** Needed only with `createCards({ permissions })`. */
+  registerTool?(
     name: string,
     config: {
       title: string;
