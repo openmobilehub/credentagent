@@ -39,8 +39,6 @@ npm actually serves with `npm view @openmobilehub/credentagent-gate version`.
 
 - A card's safe-link check accepts only text. A list whose first item was an `https:` link passed it,
   with whatever else the list held. This also covers `cards.grant()`'s `approveUrl`.
-- `permissions.wait()` counts store failures as one outage only when they are close together (within
-  `modelGraceMs` plus about 12 s), so two short outages far apart no longer say to stop.
 
 ## [0.7.0] - 2026-12-29
 
