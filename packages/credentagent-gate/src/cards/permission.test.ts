@@ -74,6 +74,14 @@ describe("cards.permission", () => {
     expect(await storeOf("https://beanbarn.example")).toHaveProperty("url", "https://beanbarn.example");
   });
 
+  it("refuses what it can't show: no product list from the store, no limits from the app", async () => {
+    const { cards } = await setup();
+    const noProducts = await cards.permission({ ...input, products: undefined as never });
+    expect(noProducts.structuredContent).toEqual({ kind: "credentagent.notice" });
+    await expect(cards.permission({ ...input, limits: undefined as never })).rejects.toThrow("needs `limits");
+    await expect(cards.permission({ ...input, limits: { ...input.limits, budget: "50" as never } })).rejects.toThrow("needs `limits");
+  });
+
   it("keeps the unsafe-link warning on the developer's own note", async () => {
     const { cards } = await setup();
     const unsafe = await cards.permission({ ...input, approveUrl: "javascript:alert(1)" }, { note: "My note." });
@@ -148,6 +156,20 @@ describe("the tools register() adds", () => {
     expect(await status()).toEqual({ ok: false, status: "read-failed", stop: false });
     for (let i = 0; i < 4; i++) await status(); // one outage that does last 2 minutes
     expect(await status()).toMatchObject({ stop: true });
+  });
+
+  it("still says stop when a store hangs and the model pauses between waits", async () => {
+    let t = 1_000_000;
+    const clock = { now: () => t, sleep: async (ms: number) => void (t += ms) };
+    // Every read takes the full 10 s read timeout, then fails.
+    const permissions = createPermissions({ read: async () => { t += 10_000; throw new Error("hung"); }, clock, memory: createInMemoryPermissionMemory(() => 0) });
+    const trackingId = await permissions.track({ store: { id: "beanbarn" }, grantId: "g1" });
+    let result = await permissions.wait(trackingId);
+    for (let i = 0; i < 3 && result.status === "read-failed" && !result.stop; i++) {
+      t += 15_000; // the model's pause, still the same run (under modelGraceMs)
+      result = await permissions.wait(trackingId);
+    }
+    expect(result).toMatchObject({ status: "read-failed", stop: true });
   });
 
   it("only the card calls the status tool, and only the model calls the wait tool", async () => {

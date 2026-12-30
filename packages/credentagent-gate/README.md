@@ -563,7 +563,8 @@ if (result.ok) {
 - **A failed read is not "not approved".** A throw, no answer, or a `status` that is not
   `"pending" | "authorized" | "denied" | "revoked"` is a failed read: the wait keeps reading until its
   hold ends, then says `"read-failed"`. A read that has not answered after 10 s counts as failed too, so a hanging shop cannot hold a wait past its limit. Pass `onReadError` to hear why each read failed (a typo in the URL looks the same as an outage otherwise). After `readFailureMs` (default 2 minutes) of reads with no
-  success, `stop` is `true`.
+  success, `stop` is `true`. Failures further apart than `modelGraceMs` plus about 12 s (a card left open,
+  say) are not one outage: the count starts again.
 - **A run of waits.** Consecutive waits (each starting within `modelGraceMs`, default 20 s, of the
   last one ending) are one run. A permission still pending after `approvalWindowMs` (default 15
   minutes) of one run gets `stop: true`; a wait that starts later begins a new run with the full window and a fresh count of failed reads.
@@ -720,7 +721,9 @@ Pass your [`createPermissions()`](#permissions--remember-what-you-asked-a-person
 ```js
 import { z } from "zod";
 import { createPermissions } from "@openmobilehub/credentagent-gate/agent";
+import { createCards } from "@openmobilehub/credentagent-gate/cards";
 
+// `server` is your McpServer; `read` asks a store about a grant (see Permissions, linked above).
 // The stores this agent buys from: the model picks one by id, and no other address is ever called.
 const STORES = new Map([["beanbarn", "https://beanbarn.example"]]);
 const inputSchema = z.object({ store: z.enum([...STORES.keys()]), perSpend: z.number().positive(), budget: z.number().positive(), why: z.string().optional() });
@@ -743,6 +746,7 @@ server.registerTool("request-permission", { inputSchema, _meta: cards.toolMeta()
 });
 ```
 
+A store answer with no grant id or no product list gives a notice instead, and missing `limits` throw.
 The result carries a `trackingId`, the approval link and its QR code (in `_meta`, so it costs the model
 no context). `cards.register(server)` adds `wait-for-approval`, which the model calls until the person
 approves (rename it with `tools.wait`, or pass `registerWait: false` and write your own around

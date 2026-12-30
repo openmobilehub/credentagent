@@ -62,6 +62,7 @@ const NO_GRANT_NOTE = "The store didn't return a permission, so there is nothing
 
 const approveNote = (wait: string) =>
   `Ask the person to approve this permission: give them the approveUrl link and the limits below. The trustLevel is the store's own claim, not checked here. Then, without ending your turn, call ${wait} with the trackingId.`;
+const NO_PRODUCTS_NOTE = "The store didn't say what this permission covers, so don't ask the person to approve it. Tell them.";
 const NO_LINK_NOTE = "Tell the person this permission can't be approved from here.";
 
 const text = (value: unknown): string | undefined => (typeof value === "string" && value ? value : undefined);
@@ -99,6 +100,12 @@ export function createCards(options: CardsOptions = {}): Cards {
       if (!permissions) throw new Error(NEEDS_PERMISSIONS);
       const grantId = text(input.grantId); // from the store's answer: missing is its mistake, not a throw
       if (!grantId) return cardResult({ kind: NOTICE_KIND }, NO_GRANT_NOTE);
+      // Also the store's answer. What can't be shown is refused, never shown as an empty list.
+      if (!Array.isArray(input.products)) return cardResult({ kind: NOTICE_KIND }, NO_PRODUCTS_NOTE);
+      const { perSpend, budget, currency } = input.limits ?? {};
+      if (!Number.isFinite(perSpend) || !Number.isFinite(budget) || !text(currency)) {
+        throw new TypeError("cards.permission needs `limits: { perSpend, budget, currency }`: two numbers and a currency code.");
+      }
       const { id, name, url, merchantId } = input.store;
       const trackingId = await permissions.track({ store: { id, name: text(name) }, grantId });
       const approveUrl = isSafeLink(input.approveUrl) ? input.approveUrl : undefined;
@@ -107,7 +114,7 @@ export function createCards(options: CardsOptions = {}): Cards {
         kind: PERMISSION_KIND,
         trackingId,
         store: { id, name: text(name), url: isSafeLink(url ?? "") ? url : undefined, merchantId: text(merchantId) },
-        products: Array.isArray(input.products) ? input.products : [],
+        products: input.products,
         limits: input.limits,
         why: text(input.why),
         approveUrl,

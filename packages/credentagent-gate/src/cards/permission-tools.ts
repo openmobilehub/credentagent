@@ -32,7 +32,7 @@ export const TRACKING_ID_INPUT: TrackingIdSchema = {
 };
 
 function duration(ms: number): string {
-  const [n, unit] = ms >= 60_000 ? [Math.round(ms / 60_000), "minute"] : [Math.round(ms / 1_000), "second"];
+  const [n, unit] = ms % 60_000 === 0 ? [Math.round(ms / 60_000), "minute"] : [Math.round(ms / 1_000), "second"];
   return `${n} ${unit}${n === 1 ? "" : "s"}`;
 }
 

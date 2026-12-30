@@ -197,7 +197,7 @@ export function createPermissions(options: PermissionsOptions): Permissions {
     if (!valid) {
       const updated = await update(trackingId, (r) => {
         // Failures a quiet spell apart are not one outage: the card reads with no wait run to reset this.
-        if (at - (r.lastFailedAt ?? at) > Math.max(graceMs, READ_TIMEOUT_MS + POLL_MS)) r.failingSince = at;
+        if (at - (r.lastFailedAt ?? at) > graceMs + READ_TIMEOUT_MS + POLL_MS) r.failingSince = at;
         r.lastFailedAt = at;
         r.failingSince ??= at;
       });
