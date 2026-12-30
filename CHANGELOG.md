@@ -26,6 +26,20 @@ npm actually serves with `npm view @openmobilehub/credentagent-gate version`.
 
 ## [Unreleased]
 
+### Added
+
+- **Permission cards, server half** (`@openmobilehub/credentagent-gate/cards`):
+  `createCards({ permissions, tools: { buy: "buy" } })` — `tools.buy`, your purchase tool's name, is
+  required with `permissions` — then `cards.permission()`, and the `wait-for-approval` and
+  `credentagent-permission-status` tools that `cards.register()` adds. `register()` needs the server's
+  `registerTool` only when `permissions` is given, and says so at startup; without `permissions`
+  nothing changes. The card that draws the permission is not built yet (#437, part of #256).
+
+### Fixed
+
+- A card's safe-link check accepts only text. A list whose first item was an `https:` link passed it,
+  with whatever else the list held. This also covers `cards.grant()`'s `approveUrl`.
+
 ## [0.7.0] - 2026-12-29
 
 ### Added

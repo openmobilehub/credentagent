@@ -5,7 +5,9 @@
 
 const LOCAL_HOSTS: ReadonlySet<string> = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
-export function isSafeLink(url: string): boolean {
+export function isSafeLink(url: unknown): boolean {
+  // Only text: `new URL` turns a list into text, so a safe first item would carry the rest with it.
+  if (typeof url !== "string") return false;
   let parsed: URL;
   try {
     parsed = new URL(url);

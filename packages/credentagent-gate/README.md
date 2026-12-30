@@ -563,7 +563,8 @@ if (result.ok) {
 - **A failed read is not "not approved".** A throw, no answer, or a `status` that is not
   `"pending" | "authorized" | "denied" | "revoked"` is a failed read: the wait keeps reading until its
   hold ends, then says `"read-failed"`. A read that has not answered after 10 s counts as failed too, so a hanging shop cannot hold a wait past its limit. Pass `onReadError` to hear why each read failed (a typo in the URL looks the same as an outage otherwise). After `readFailureMs` (default 2 minutes) of reads with no
-  success, `stop` is `true`.
+  success, `stop` is `true`. Failures further apart than `modelGraceMs` plus about 12 s (a card left open,
+  say) are not one outage: the count starts again.
 - **A run of waits.** Consecutive waits (each starting within `modelGraceMs`, default 20 s, of the
   last one ending) are one run. A permission still pending after `approvalWindowMs` (default 15
   minutes) of one run gets `stop: true`; a wait that starts later begins a new run with the full window and a fresh count of failed reads.
@@ -713,10 +714,52 @@ A runnable version, with a spend tool and the MCP wiring, is [`examples/cards-gr
 
 `/cards` runs on Node: `createCards()` reads the built page with `node:fs`, so don't bundle it for a browser.
 
+### Ask the person to approve a permission (server half)
+
+Pass your [`createPermissions()`](#permissions--remember-what-you-asked-a-person-to-approve-and-wait-for-it) result, and name your purchase tool:
+
+```js
+import { z } from "zod";
+import { createPermissions } from "@openmobilehub/credentagent-gate/agent";
+import { createCards } from "@openmobilehub/credentagent-gate/cards";
+
+// `server` is your McpServer; `read` asks a store about a grant (see Permissions, linked above).
+// The stores this agent buys from: the model picks one by id, and no other address is ever called.
+const STORES = new Map([["beanbarn", "https://beanbarn.example"]]);
+const inputSchema = z.object({ store: z.enum([...STORES.keys()]), perSpend: z.number().positive(), budget: z.number().positive(), why: z.string().optional() });
+
+const permissions = createPermissions({ read });                       // how to ask a store about a grant
+const cards = createCards({ permissions, tools: { buy: "buy" } });     // once per process
+cards.register(server);                                                // also adds the two tools below
+
+server.registerTool("request-permission", { inputSchema, _meta: cards.toolMeta() }, async (args) => {
+  const grant = await askTheStoreForAGrant(STORES.get(args.store), args); // your call to the store
+  return cards.permission({
+    store: { id: args.store, name: grant.store },
+    grantId: grant.grantId,
+    approveUrl: grant.approveUrl,                                      // a QR only if it is a safe web address
+    products: grant.products,
+    limits: { perSpend: args.perSpend, budget: args.budget, currency: "USD" },
+    why: args.why,
+    trustLevel: grant.trustLevel,                                      // the store's claim
+  });
+});
+```
+
+A store answer with no grant id or no product list gives a notice instead, and missing `limits` throw.
+The result carries a `trackingId`, the approval link and its QR code (in `_meta`, so it costs the model
+no context). `cards.register(server)` adds `wait-for-approval`, which the model calls until the person
+approves (rename it with `tools.wait`, or pass `registerWait: false` and write your own around
+`permissions.wait()`), and `credentagent-permission-status`, which only the card calls. Both take a
+`trackingId` and nothing else, and neither can spend. `permissions.buy()` is not built yet, so for
+now your buy tool keeps its own map from `trackingId` (in the result's `structuredContent`) to the
+store and `grantId`. The card that draws the permission is the next
+step: today the page shows nothing for it, and the person approves from the link in the model's reply.
+
 A card only shows; it never decides — every limit must be enforced on your server. Today the page renders
 grants; `/cards` with no `view` lists them all (`?view=grant-pending`, `grant-product`, `grant-category`,
 `grant-open`, `grant-low`, `grant-spent`, `grant-revoked`, `grant-declined`). The
-permission card with a QR code, the offers card and the receipt card are next
+permission card, the offers card and the receipt card are next
 ([#256](https://github.com/openmobilehub/credentagent/issues/256)).
 
 ## Bring your own host — mount on YOUR MCP server
@@ -1325,7 +1368,8 @@ ageDcql()  ·  ENVELOPE_VERSION  ·  ENVELOPE_SENTINEL
   createPermissions({ read, memory?, approvalHoldMs?, approvalWindowMs?, readFailureMs?, modelGraceMs?, onReadError? }) → { track({ store, grantId }) → trackingId, wait(trackingId) → PermissionResult, forget(trackingId) }
 "@openmobilehub/credentagent-gate/cards"   // the card kit: one card page any MCP server serves (see Cards)
   grantView(grant, { product? }) → Promise<GrantViewData>   // a live grant as plain card data (exported from the root)
-  createCards({ tools?: { revoke? } }) → { html, register(server), toolMeta({ invoking?, invoked?, callableFromCard? }), grant(view, { note? }) → CardResult }
+  createCards({ permissions?, registerWait?, tools?: { buy?, wait?, revoke? } }) → { html, register(server), toolMeta({ invoking?, invoked?, callableFromCard? }), grant(view, { note? }) → CardResult, permission(input, { note? }) → Promise<CardResult> }   // `permissions` needs `tools.buy`
+  PERMISSION_KIND · NOTICE_KIND · PERMISSION_STATUS_TOOL · QR_META_KEY · PermissionInput · PermissionCardData · PermissionProduct · TrackingIdSchema
   GRANT_VIEW_KIND · REVOKE_TOOL_META · GrantViewData · GrantViewProduct · CardsOptions · CardResult · CardsServer · CardToolMeta · CardToolMetaOptions
 ```
 

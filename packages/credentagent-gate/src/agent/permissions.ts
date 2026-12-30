@@ -68,6 +68,19 @@ export interface Permissions {
   forget(trackingId: string): Promise<void>;
 }
 
+/** What the card kit needs from `createPermissions()` beyond the public surface. Not exported from
+ *  `/agent`: it is how the two halves of this package talk, not something a developer calls. */
+export const PERMISSION_INTERNALS = Symbol("credentagent.permissions.internals");
+
+export interface PermissionInternals {
+  approvalHoldMs: number;
+  approvalWindowMs: number;
+  readFailureMs: number;
+  /** The card's read (FR-12): the same shared read and outcomes as `wait()`, held up to `holdMs`, but
+   *  it is nobody waiting — no run is started or extended and the approval is not marked seen. */
+  follow(trackingId: string, holdMs: number): Promise<PermissionResult>;
+}
+
 const POLL_MS = 1_500;
 /** A read that has not answered by then is a failed read, so a hold ends on time even when the shop hangs. */
 const READ_TIMEOUT_MS = 10_000;
@@ -95,6 +108,7 @@ interface PermissionRecord {
   run?: { startedAt: number; endedAt?: number; openUntil?: number };
   /** When reads started failing, with no success since. */
   failingSince?: number;
+  lastFailedAt?: number;
 }
 
 type ReadOutcome =
@@ -182,6 +196,9 @@ export function createPermissions(options: PermissionsOptions): Permissions {
     const at = now();
     if (!valid) {
       const updated = await update(trackingId, (r) => {
+        // Failures a quiet spell apart are not one outage: the card reads with no wait run to reset this.
+        if (at - (r.lastFailedAt ?? at) > graceMs + READ_TIMEOUT_MS + POLL_MS) r.failingSince = at;
+        r.lastFailedAt = at;
         r.failingSince ??= at;
       });
       return updated ? { kind: "failed" } : { kind: "unknown" };
@@ -222,7 +239,43 @@ export function createPermissions(options: PermissionsOptions): Permissions {
     return started;
   }
 
-  return {
+  /** Read every 1.5 s until the answer is not "pending" or `until` passes. */
+  async function readUntil(trackingId: string, until: number): Promise<ReadOutcome> {
+    for (;;) {
+      const outcome = await sharedRead(trackingId);
+      if (outcome.kind === "unknown" || (outcome.kind === "answer" && outcome.status !== "pending")) return outcome;
+      if (now() >= until) return outcome;
+      await sleep(POLL_MS);
+    }
+  }
+
+  /** The result of a hold (FR-3). `pendingStop`: whether a still-pending permission is no longer worth waiting for. */
+  function resultOf(last: ReadOutcome, record: PermissionRecord | undefined, pendingStop: boolean): PermissionResult {
+    if (last.kind === "unknown" || !record) return { ok: false, status: "unknown", stop: true };
+    if (last.kind === "failed") {
+      const stop = record.failingSince !== undefined && now() - record.failingSince >= readFailureMs;
+      return { ok: false, status: "read-failed", stop };
+    }
+    const trustLevel = last.trustLevel ? { trustLevel: last.trustLevel } : {};
+    if (last.status === "authorized") return { ok: true, status: "authorized", ...trustLevel };
+    if (last.status === "pending") return { ok: false, status: "pending", ...trustLevel, stop: pendingStop };
+    return { ok: false, status: last.status, ...trustLevel, stop: true };
+  }
+
+  const internals: PermissionInternals = {
+    approvalHoldMs: holdMs,
+    approvalWindowMs: windowMs,
+    readFailureMs,
+    async follow(trackingId, followMs) {
+      const last = await readUntil(trackingId, now() + followMs);
+      const got = await memory.get(recordKey(trackingId));
+      return resultOf(last, got?.value as PermissionRecord | undefined, false);
+    },
+  };
+
+  const permissions: Permissions & { [PERMISSION_INTERNALS]: PermissionInternals } = {
+    [PERMISSION_INTERNALS]: internals,
+
     async track(permission) {
       const storeId = permission?.store?.id;
       const grantId = permission?.grantId;
@@ -257,13 +310,7 @@ export function createPermissions(options: PermissionsOptions): Permissions {
       if (!begun) return { ok: false, status: "unknown", stop: true };
       const runStartedAt = begun.run!.startedAt;
 
-      let last: ReadOutcome;
-      for (;;) {
-        last = await sharedRead(trackingId);
-        if (last.kind === "unknown" || (last.kind === "answer" && last.status !== "pending")) break;
-        if (now() >= myOpenUntil) break;
-        await sleep(POLL_MS);
-      }
+      const last = await readUntil(trackingId, myOpenUntil);
 
       const ended = await update(trackingId, (r) => {
         if (r.run) {
@@ -272,15 +319,7 @@ export function createPermissions(options: PermissionsOptions): Permissions {
         }
         if (last.kind === "answer" && last.status === "authorized") r.seen = true;
       });
-      if (last.kind === "unknown" || !ended) return { ok: false, status: "unknown", stop: true };
-      if (last.kind === "failed") {
-        const stop = ended.failingSince !== undefined && now() - ended.failingSince >= readFailureMs;
-        return { ok: false, status: "read-failed", stop };
-      }
-      const trustLevel = last.trustLevel ? { trustLevel: last.trustLevel } : {};
-      if (last.status === "authorized") return { ok: true, status: "authorized", ...trustLevel };
-      if (last.status === "pending") return { ok: false, status: "pending", ...trustLevel, stop: now() - runStartedAt >= windowMs };
-      return { ok: false, status: last.status, ...trustLevel, stop: true };
+      return resultOf(last, ended, now() - runStartedAt >= windowMs);
     },
 
     async forget(trackingId) {
@@ -295,4 +334,5 @@ export function createPermissions(options: PermissionsOptions): Permissions {
       }
     },
   };
+  return permissions;
 }
